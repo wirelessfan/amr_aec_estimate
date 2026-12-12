@@ -202,9 +202,16 @@ static void Norm_Corr(
 
 	/* loop for every possible period */
 
+#ifdef AMR_NEON
+	extern void norm_corr_dots64_neon(const Word16 *xn, const Word16 *excf, Word32 *out_xy, Word32 *out_yy);
+	extern void norm_corr_update64_neon(Word16 *excf, const Word16 *h, Word16 tmp);
+#endif
 	for (t = t_min; t <= t_max; t++)
 	{
 		/* Compute correlation between xn[] and excf[] */
+#ifdef AMR_NEON
+		norm_corr_dots64_neon(xn, excf, &L_tmp, &L_tmp1);
+#else
 		L_tmp  = 0;
 		L_tmp1 = 0;
 		for (i = 0; i < 64; i+=4)
@@ -218,6 +225,7 @@ static void Norm_Corr(
 			L_tmp  += (xn[i+3] * excf[i+3]);
 			L_tmp1 += (excf[i+3] * excf[i+3]);
 		}
+#endif
 
 		L_tmp = (L_tmp << 1) + 1;
 		L_tmp1 = (L_tmp1 << 1) + 1;
@@ -256,11 +264,15 @@ static void Norm_Corr(
 		{
 			k = -(t + 1);
 			tmp = exc[k];
+#ifdef AMR_NEON
+			norm_corr_update64_neon(excf, h, tmp);
+#else
 			for (i = 63; i > 0; i--)
 			{
 				excf[i] = add1(vo_mult(tmp, h[i]), excf[i - 1]);
 			}
 			excf[0] = vo_mult(tmp, h[0]);
+#endif
 		}
 	}
 	return;

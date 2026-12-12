@@ -650,6 +650,20 @@ void ACELP_4t64_fx(
 			 * of the next 2 pulses with previous fixed pulses. *
 			 * Each pulse can have 16 possible positions.       *
 			 *--------------------------------------------------*/
+#ifdef AMR_NEON
+			extern void cor_h_vec_012_neon(Word16 h[], Word16 vec[], Word16 track,
+				Word16 sign[], Word16 rrixix[][NB_POS], Word16 cor_1[], Word16 cor_2[]);
+			extern void cor_h_vec_30_neon(Word16 h[], Word16 vec[], Word16 track,
+				Word16 sign[], Word16 rrixix[][NB_POS], Word16 cor_1[], Word16 cor_2[]);
+			if(ipos[j] == 3)
+			{
+				cor_h_vec_30_neon(h, vec, ipos[j], sign, rrixix, cor_x, cor_y);
+			}
+			else
+			{
+				cor_h_vec_012_neon(h, vec, ipos[j], sign, rrixix, cor_x, cor_y);
+			}
+#else
 			if(ipos[j] == 3)
 			{
 				cor_h_vec_30(h, vec, ipos[j], sign, rrixix, cor_x, cor_y);
@@ -662,6 +676,7 @@ void ACELP_4t64_fx(
 				cor_h_vec_012(h, vec, ipos[j], sign, rrixix, cor_x, cor_y);
 #endif
 			}
+#endif
 			/*--------------------------------------------------*
 			 * Find best positions of 2 pulses.                 *
 			 *--------------------------------------------------*/

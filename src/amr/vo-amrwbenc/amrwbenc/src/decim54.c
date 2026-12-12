@@ -97,6 +97,11 @@ static void Down_samp(
 	Word16 *x, *y;
 	Word32 L_sum;
 
+#ifdef AMR_NEON
+	extern void down_samp_neon(const Word16 *sig, Word16 *sig_d, Word32 L_frame_d, const Word16 fir_down1[4][30]);
+	down_samp_neon(sig, sig_d, L_frame_d, fir_down1);
+	return;
+#endif
 	pos = 0;                                 /* position is in Q2 -> 1/4 resolution  */
 	for (j = 0; j < L_frame_d; j++)
 	{

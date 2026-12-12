@@ -57,6 +57,10 @@ Word16 Pitch_med_ol(
 	for (i = L_max; i > L_min; i--)
 	{
 		/* Compute the correlation */
+#ifdef AMR_NEON
+		extern Word32 amrwb_dot_s16_neon(const Word16 *a, const Word16 *b, Word32 len);
+		R0 = amrwb_dot_s16_neon(wsp, &wsp[-i], L_frame) << 1;
+#else
 		R0 = 0;
 		p1 = wsp;
 		p2 = &wsp[-i];
@@ -67,6 +71,7 @@ Word16 Pitch_med_ol(
 			R0 += vo_L_mult((*p1++), (*p2++));
 			R0 += vo_L_mult((*p1++), (*p2++));
 		}
+#endif
 		/* Weighting of the correlation function.   */
 		hi = R0>>16;
 		lo = (R0 & 0xffff)>>1;

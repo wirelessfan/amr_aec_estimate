@@ -202,11 +202,17 @@ Word32 Dot_product12(                      /* (o) Q31: normalized result (1 < va
 {
 	Word16 sft;
 	Word32 i, L_sum;
+#ifdef AMR_NEON
+	extern Word32 amrwb_dot_s16_neon(const Word16 *a, const Word16 *b, Word32 len);
+	(void)i;
+	L_sum = amrwb_dot_s16_neon(x, y, lg);
+#else
 	L_sum = 0;
 	for (i = 0; i < lg; i++)
 	{
 		L_sum += x[i] * y[i];
 	}
+#endif
 	L_sum = (L_sum << 1) + 1;
 	/* Normalize acc in Q31 */
 	sft = norm_l(L_sum);

@@ -25,6 +25,10 @@
 #include "typedef.h"
 #include "basic_op.h"
 
+#ifdef AMR_NEON
+extern void Residu_neon(Word16 a[], Word16 x[], Word16 y[], Word16 lg);
+#endif
+
 void Residu(
 		Word16 a[],                           /* (i) Q12 : prediction coefficients                     */
 		Word16 x[],                           /* (i)     : speech (values x[-m..-1] are needed         */
@@ -32,6 +36,10 @@ void Residu(
 		Word16 lg                             /* (i)     : size of filtering                           */
 		)
 {
+#ifdef AMR_NEON
+	Residu_neon(a, x, y, lg);
+	return;
+#endif
 	Word16 i,*p1, *p2;
 	Word32 s;
 	for (i = 0; i < lg; i++)

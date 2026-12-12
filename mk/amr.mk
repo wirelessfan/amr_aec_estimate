@@ -11,6 +11,13 @@
 #   AMR_ENABLE_WB = 1 (default) | 0
 AMR_ENABLE_NB ?= 1
 AMR_ENABLE_WB ?= 1
+AMR_NEON      ?= 0
+
+ifeq ($(AMR_NEON),1)
+  ifeq ($(TARGET_ARCH),cortex-m4)
+    $(error AMR_NEON=1 requires ARMv7 NEON; not supported on cortex-m4)
+  endif
+endif
 
 AMR_CFLAGS := -DAMR_ENABLE_NB=$(AMR_ENABLE_NB) -DAMR_ENABLE_WB=$(AMR_ENABLE_WB)
 
@@ -42,7 +49,7 @@ AMRWB_ENC_INC := \
     -I$(VO_ROOT)/common/include
 
 # Pure C compile flags for upstream codecs (disable noisy upstream warnings)
-AMR_C_FLAGS := -mno-unaligned-access $(ARCH_FLAGS) -std=c99 -g -w -ffunction-sections -fdata-sections -MMD -MP $(OPT) $(CFLAGS_EXTRA)
+AMR_C_FLAGS := -mno-unaligned-access $(ARCH_FLAGS) -std=c99 -g -w -ffunction-sections -fdata-sections -MMD -MP $(OPT) $(CFLAGS_EXTRA) $(if $(filter 1,$(AMR_NEON)),-DAMR_NEON=1,)
 
 AMRNB_SRCS := \
     $(SRC)/amr/opencore-amr/amrnb/wrapper.cpp \
@@ -295,6 +302,10 @@ AMRWB_ENC_SRCS := \
 AMRNB_OBJS     := $(patsubst $(SRC)/%,$(BUILD)/%,$(AMRNB_SRCS:.cpp=.o))
 AMRWB_DEC_OBJS := $(patsubst $(SRC)/%,$(BUILD)/%,$(AMRWB_DEC_SRCS:.cpp=.o))
 AMRWB_ENC_OBJS := $(patsubst $(SRC)/%,$(BUILD)/%,$(AMRWB_ENC_SRCS:.c=.o))
+AMRWB_ENC_ASM_OBJS :=
+ifeq ($(AMR_NEON),1)
+  AMRWB_ENC_ASM_OBJS += $(BUILD)/amr/vo-amrwbenc/amrwbenc/src/amrwb_enc_neon.o
+endif
 
 AMRNB_LIB_OBJ     := $(BUILD)/amr/libamrnb.o
 AMRWB_DEC_LIB_OBJ := $(BUILD)/amr/libamrwb_dec.o
@@ -307,7 +318,7 @@ ifeq ($(AMR_ENABLE_NB),1)
   AMR_LINK_OBJS += $(AMRNB_LIB_OBJ)
 endif
 ifeq ($(AMR_ENABLE_WB),1)
-  AMR_DEPS      += $(AMRWB_DEC_OBJS:.o=.d) $(AMRWB_ENC_OBJS:.o=.d)
+  AMR_DEPS      += $(AMRWB_DEC_OBJS:.o=.d) $(AMRWB_ENC_OBJS:.o=.d) $(AMRWB_ENC_ASM_OBJS:.o=.d)
   AMR_LINK_OBJS += $(AMRWB_DEC_LIB_OBJ) $(AMRWB_ENC_LIB_OBJ)
 endif
 
@@ -326,6 +337,11 @@ $(AMRWB_ENC_OBJS): $(BUILD)/%.o: $(SRC)/%.c | toolcheck
 	@mkdir -p $(dir $@)
 	$(Q)$(CC) $(AMR_C_FLAGS) $(AMRWB_ENC_INC) -c $< -o $@
 
+# Assemble vo-amrwbenc NEON kernels (.S)
+$(AMRWB_ENC_ASM_OBJS): $(BUILD)/%.o: $(SRC)/%.S | toolcheck
+	@mkdir -p $(dir $@)
+	$(Q)$(CC) $(ASFLAGS) $(AMRWB_ENC_INC) -c $< -o $@
+
 # Partial link + localize internal symbols to avoid cross-codec collisions
 $(AMRNB_LIB_OBJ): $(AMRNB_OBJS) $(OC_ROOT)/amrnb/opencore-amrnb.sym | toolcheck
 	@echo "  LD-R    $@"
@@ -341,9 +357,9 @@ $(AMRWB_DEC_LIB_OBJ): $(AMRWB_DEC_OBJS) $(OC_ROOT)/amrwb/opencore-amrwb.sym | to
 	$(Q)$(OBJCOPY) --keep-global-symbols=$(OC_ROOT)/amrwb/opencore-amrwb.sym $@.tmp $@
 	$(Q)rm -f $@.tmp
 
-$(AMRWB_ENC_LIB_OBJ): $(AMRWB_ENC_OBJS) $(VO_ROOT)/vo-amrwbenc.sym | toolcheck
+$(AMRWB_ENC_LIB_OBJ): $(AMRWB_ENC_OBJS) $(AMRWB_ENC_ASM_OBJS) $(VO_ROOT)/vo-amrwbenc.sym | toolcheck
 	@echo "  LD-R    $@"
 	@mkdir -p $(dir $@)
-	$(Q)$(CC) $(ARCH_FLAGS) -nostdlib -r $(AMRWB_ENC_OBJS) -o $@.tmp
+	$(Q)$(CC) $(ARCH_FLAGS) -nostdlib -r $(AMRWB_ENC_OBJS) $(AMRWB_ENC_ASM_OBJS) -o $@.tmp
 	$(Q)$(OBJCOPY) --keep-global-symbols=$(VO_ROOT)/vo-amrwbenc.sym $@.tmp $@
 	$(Q)rm -f $@.tmp

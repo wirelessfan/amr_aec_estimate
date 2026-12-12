@@ -71,6 +71,11 @@ void Pred_lt4(
 	k = 3 - frac;                                /* k = UP_SAMP - 1 - frac */
 
 	ptr2 = &(inter4_2[k][0]);
+#ifdef AMR_NEON
+	extern void pred_lt4_fir32_neon(Word16 *dst, const Word16 *x, const Word16 *coeff32, Word32 L_subfr);
+	pred_lt4_fir32_neon(exc, x, ptr2, L_subfr);
+	return;
+#endif
 	for (j = 0; j < L_subfr; j++)
 	{
 		ptr = ptr2;

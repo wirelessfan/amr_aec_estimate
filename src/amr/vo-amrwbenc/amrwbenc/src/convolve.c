@@ -27,6 +27,10 @@
 
 #define UNUSED(x) (void)(x)
 
+#ifdef AMR_NEON
+extern void Convolve_neon(Word16 x[], Word16 h[], Word16 y[], Word16 L);
+#endif
+
 void Convolve (
 		Word16 x[],        /* (i)     : input vector                           */
 		Word16 h[],        /* (i)     : impulse response                       */
@@ -34,6 +38,10 @@ void Convolve (
 		Word16 L           /* (i)     : vector size                            */
 	      )
 {
+#ifdef AMR_NEON
+	Convolve_neon(x, h, y, L);
+	return;
+#endif
 	Word32  i, n;
 	Word16 *tmpH,*tmpX;
 	Word32 s;

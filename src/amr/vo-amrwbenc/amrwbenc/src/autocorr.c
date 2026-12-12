@@ -86,6 +86,10 @@ void Autocorr(
 	}
 
 	/* Compute and normalize r[0] */
+#ifdef AMR_NEON
+	extern Word32 amrwb_dot_s16_neon(const Word16 *a, const Word16 *b, Word32 len);
+	L_sum = (amrwb_dot_s16_neon(y, y, L_WINDOW) << 1) + 1;
+#else
 	L_sum = 1;
 	for (i = 0; i < L_WINDOW; i+=4)
 	{
@@ -94,6 +98,7 @@ void Autocorr(
 		L_sum += vo_L_mult(y[i+2], y[i+2]);
 		L_sum += vo_L_mult(y[i+3], y[i+3]);
 	}
+#endif
 
 	norm = norm_l(L_sum);
 	L_sum = (L_sum << norm);
@@ -104,6 +109,10 @@ void Autocorr(
 	/* Compute r[1] to r[m] */
 	for (i = 1; i <= 8; i++)
 	{
+#ifdef AMR_NEON
+		L_sum1 = amrwb_dot_s16_neon(y, y + (2*i) - 1, L_WINDOW - (2*i) + 1);
+		L_sum  = amrwb_dot_s16_neon(y, y + (2*i),     L_WINDOW - (2*i));
+#else
 		L_sum1 = 0;
 		L_sum = 0;
 		F_LEN = (Word32)(L_WINDOW - 2*i);
@@ -115,6 +124,7 @@ void Autocorr(
 		}while(--F_LEN!=0);
 
 		L_sum1 += *p1 * *p2++;
+#endif
 
 		L_sum1 = L_sum1<<norm;
 		L_sum = L_sum<<norm;
