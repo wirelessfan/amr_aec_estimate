@@ -208,6 +208,10 @@ static inline void filter_dc_notch16(const spx_int16_t *in, spx_word16_t radius,
    }
 }
 
+#if defined(USE_CMSIS_DSP) && !defined(FIXED_POINT)
+#include "arm_math.h"
+#endif
+
 #if defined(SPEEX_USE_NEON) && !defined(FIXED_POINT)
 extern void  mdf_spectral_mul_accum_neon(const float *X, const float *Y, float *acc, int N, int M);
 extern void  mdf_weighted_spectral_mul_conj_add_neon(const float *w, float p, const float *X, const float *Y, float *W_dst, int N);
@@ -221,6 +225,10 @@ static inline spx_word32_t mdf_inner_prod(const spx_word16_t *x, const spx_word1
 {
 #if defined(SPEEX_USE_NEON) && !defined(FIXED_POINT)
    return mdf_inner_prod_neon(x, y, len);
+#elif defined(USE_CMSIS_DSP) && !defined(FIXED_POINT)
+   float sum = 0.0f;
+   arm_dot_prod_f32((const float *)x, (const float *)y, (uint32_t)len, &sum);
+   return sum;
 #else
    spx_word32_t sum=0;
    len >>= 1;
@@ -241,6 +249,10 @@ static inline void power_spectrum(const spx_word16_t *X, spx_word32_t *ps, int N
 {
 #if defined(SPEEX_USE_NEON) && !defined(FIXED_POINT)
    mdf_power_spectrum_neon(X, ps, N);
+#elif defined(USE_CMSIS_DSP) && !defined(FIXED_POINT)
+   ps[0] = X[0] * X[0];
+   arm_cmplx_mag_squared_f32((const float *)(X + 1), (float *)(ps + 1), (uint32_t)((N - 2) >> 1));
+   ps[N >> 1] = X[N - 1] * X[N - 1];
 #else
    int i, j;
    ps[0]=MULT16_16(X[0],X[0]);

@@ -41,6 +41,10 @@ void Convolve (
 #ifdef AMR_NEON
 	Convolve_neon(x, h, y, L);
 	return;
+#elif defined(AMR_CM4_DSP)
+	extern void Convolve_cm4(Word16 x[], Word16 h[], Word16 y[], Word16 L);
+	Convolve_cm4(x, h, y, L);
+	return;
 #endif
 	Word32  i, n;
 	Word16 *tmpH,*tmpX;

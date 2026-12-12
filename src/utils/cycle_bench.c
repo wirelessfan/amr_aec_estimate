@@ -190,6 +190,132 @@ static void bench_3a_tail(int tail_ms, int n_frames_20ms, const int16_t *far20, 
     alg_3a_deinit(st);
 }
 
+
+#if defined(BENCH_STRESS) && BENCH_STRESS
+static void sort_u32(uint32_t *a, int n) {
+    for (int i = 1; i < n; i++) {
+        uint32_t key = a[i];
+        int j = i - 1;
+        while (j >= 0 && a[j] > key) {
+            a[j + 1] = a[j];
+            j--;
+        }
+        a[j + 1] = key;
+    }
+}
+
+static void gen_dynamic_frame(int frame_idx, uint32_t *lcg, int16_t *far20, int16_t *mic20) {
+    /* 4 regimes cycling every 25 frames: active ST, double-talk, high-level burst, low noise */
+    int regime = (frame_idx / 25) & 3;
+    int far_shift = (regime == 2) ? 2 : (regime == 3) ? 6 : 3;
+    int near_add  = (regime == 1) ? 1 : 0;
+    for (int i = 0; i < 320; i++) {
+        *lcg = (*lcg) * 1664525u + 1013904223u;
+        int32_t f = ((int32_t)((*lcg) >> 16)) >> far_shift;
+        *lcg = (*lcg) * 1664525u + 1013904223u;
+        int32_t n = near_add ? (((int32_t)((*lcg) >> 16)) >> 3) : 0;
+        int32_t m = (f * 6) / 10 + n;
+        if (m > 32767) m = 32767;
+        if (m < -32768) m = -32768;
+        far20[i] = (int16_t)f;
+        mic20[i] = (int16_t)m;
+    }
+}
+
+static void print_stress_stats(const char *label, uint32_t *samples, int n) {
+    uint64_t tot = 0u;
+    for (int i = 0; i < n; i++) tot += samples[i];
+    sort_u32(samples, n);
+    double avg_mcps = (((double)tot / (double)n) * 50.0) / 1.0e6;
+    double p95_mcps = ((double)samples[(n * 95) / 100] * 50.0) / 1.0e6;
+    double p99_mcps = ((double)samples[(n * 99) / 100] * 50.0) / 1.0e6;
+    double max_mcps = ((double)samples[n - 1] * 50.0) / 1.0e6;
+    double pct_avg  = (avg_mcps / (double)cycle_bench_target_mhz()) * 100.0;
+    double pct_max  = (max_mcps / (double)cycle_bench_target_mhz()) * 100.0;
+    printf("[stress ] %-24s avg=%6.2f MCPS (%4.1f%%)  p95=%6.2f  p99=%6.2f  max=%6.2f MCPS (%4.1f%% @%uMHz)\r\n",
+           label, avg_mcps, pct_avg, p95_mcps, p99_mcps, max_mcps, pct_max,
+           (unsigned)cycle_bench_target_mhz());
+}
+
+static void bench_stress_suite(void) {
+    enum { N_STRESS = 200 };
+    static uint32_t s_cyc[N_STRESS];
+    static uint32_t s_dec_cyc[N_STRESS];
+    static int16_t  s_far[320], s_mic[320], s_out[320], s_dec[320];
+    static uint8_t  s_bit[64];
+    static uint8_t  s_mem[1024] __attribute__((aligned(8)));
+
+    printf("[stress ] 200 frames x 20ms (4.0s dynamic ST/DT/burst/noise), target=%u MHz, source=%s\r\n",
+           (unsigned)cycle_bench_target_mhz(), cycle_bench_source_name());
+
+#if AMR_ENABLE_WB
+    void *enc = E_IF_init();
+    void *dec = D_IF_init();
+    if (enc && dec) {
+        uint32_t lcg = 0xCAFEBABEu;
+        for (int f = 0; f < 5; f++) {
+            gen_dynamic_frame(f, &lcg, s_far, s_mic);
+            E_IF_encode(enc, 8 /* 23.85k */, s_far, s_bit, 0);
+            D_IF_decode(dec, s_bit, s_dec, 0);
+        }
+        for (int f = 0; f < N_STRESS; f++) {
+            gen_dynamic_frame(f, &lcg, s_far, s_mic);
+            uint32_t t0 = cycle_bench_read();
+            E_IF_encode(enc, 8 /* 23.85k */, s_far, s_bit, 0);
+            s_cyc[f] = cycle_bench_elapsed(t0, cycle_bench_read());
+
+            t0 = cycle_bench_read();
+            D_IF_decode(dec, s_bit, s_dec, 0);
+            s_dec_cyc[f] = cycle_bench_elapsed(t0, cycle_bench_read());
+        }
+        print_stress_stats("AMR-WB 23.85k Enc", s_cyc, N_STRESS);
+        print_stress_stats("AMR-WB 23.85k Dec", s_dec_cyc, N_STRESS);
+    }
+    if (enc) E_IF_exit(enc);
+    if (dec) D_IF_exit(dec);
+
+    const int modes[2] = { 2, 8 };
+    const char *names[2] = { "FD 12.65k + 3A(128ms)", "FD 23.85k + 3A(128ms)" };
+    for (int m = 0; m < 2; m++) {
+        alg_3a_config_t cfg;
+        alg_3a_default_config(&cfg, 16000);
+        cfg.frame_ms = 10;
+        cfg.aec_tail_ms = 128;
+        cfg.aec_delay_ms = 15;
+        cfg.enable_aec = 1;
+        cfg.enable_ns  = 1;
+        cfg.enable_agc = 1;
+        alg_3a_ctx_t *st = alg_3a_init(&cfg, s_mem, sizeof(s_mem));
+        enc = E_IF_init();
+        dec = D_IF_init();
+        if (st && enc && dec) {
+            uint32_t lcg = 0x13579BDFu + (uint32_t)m;
+            for (int f = 0; f < 5; f++) {
+                gen_dynamic_frame(f, &lcg, s_far, s_mic);
+                alg_3a_process(st, s_far, s_mic, s_out);
+                alg_3a_process(st, s_far + 160, s_mic + 160, s_out + 160);
+                E_IF_encode(enc, modes[m], s_out, s_bit, 0);
+                D_IF_decode(dec, s_bit, s_dec, 0);
+            }
+            for (int f = 0; f < N_STRESS; f++) {
+                gen_dynamic_frame(f, &lcg, s_far, s_mic);
+                uint32_t t0 = cycle_bench_read();
+                alg_3a_process(st, s_far, s_mic, s_out);
+                alg_3a_process(st, s_far + 160, s_mic + 160, s_out + 160);
+                E_IF_encode(enc, modes[m], s_out, s_bit, 0);
+                D_IF_decode(dec, s_bit, s_dec, 0);
+                s_cyc[f] = cycle_bench_elapsed(t0, cycle_bench_read());
+            }
+            print_stress_stats(names[m], s_cyc, N_STRESS);
+        }
+        if (enc) E_IF_exit(enc);
+        if (dec) D_IF_exit(dec);
+        if (st)  alg_3a_deinit(st);
+    }
+#endif
+}
+#endif
+
 void cycle_bench_run_voice(int n_frames_20ms) {
     if (n_frames_20ms <= 0) return;
 
@@ -250,4 +376,7 @@ void cycle_bench_run_voice(int n_frames_20ms) {
 
     bench_3a_tail(64,  n_frames_20ms, s_far, s_mic);
     bench_3a_tail(128, n_frames_20ms, s_far, s_mic);
+#if defined(BENCH_STRESS) && BENCH_STRESS
+    bench_stress_suite();
+#endif
 }

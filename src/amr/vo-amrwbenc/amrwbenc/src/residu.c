@@ -39,6 +39,10 @@ void Residu(
 #ifdef AMR_NEON
 	Residu_neon(a, x, y, lg);
 	return;
+#elif defined(AMR_CM4_DSP)
+	extern void Residu_cm4(Word16 a[], Word16 x[], Word16 y[], Word16 lg);
+	Residu_cm4(a, x, y, lg);
+	return;
 #endif
 	Word16 i,*p1, *p2;
 	Word32 s;

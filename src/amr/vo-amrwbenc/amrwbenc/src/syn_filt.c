@@ -41,6 +41,10 @@ void Syn_filt(
 	extern void Syn_filt_neon(Word16 a[], Word16 x[], Word16 y[], Word16 lg, Word16 mem[], Word16 update);
 	Syn_filt_neon(a, x, y, lg, mem, update);
 	return;
+#elif defined(AMR_CM4_DSP)
+	extern void Syn_filt_cm4(Word16 a[], Word16 x[], Word16 y[], Word16 lg, Word16 mem[], Word16 update);
+	Syn_filt_cm4(a, x, y, lg, mem, update);
+	return;
 #endif
 	Word32 i, a0;
 	Word16 y_buf[L_SUBFR16k + M16k];

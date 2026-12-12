@@ -36,6 +36,7 @@ endif
 SPEEX_FIXED ?= 0
 SPEEX_NEON  ?= 0
 AECM_NEON   ?= 0
+CMSIS_DSP   ?= 0
 
 ALG_ROOT  := $(SRC)/alg
 ALG_BUILD := $(BUILD)/alg
@@ -114,6 +115,26 @@ ifdef SPEEX_NEEDED
     SPEEX_SRCS += $(SPEEX_DIR)/libspeexdsp/preprocess.c \
                   $(SPEEX_DIR)/libspeexdsp/filterbank.c
   endif
+  ifeq ($(CMSIS_DSP),1)
+    ifneq ($(TARGET_ARCH),cortex-m4)
+      $(error CMSIS_DSP=1 is intended for TARGET_ARCH=cortex-m4 (DEVICE=mps2_an386))
+    endif
+    CMSIS_DSP_DIR := $(ALG_ROOT)/cmsis_dsp
+    SPEEX_DEFS += -DUSE_CMSIS_DSP -DARM_MATH_CM4 -DARM_MATH_LOOPUNROLL
+    SPEEX_INC  += -I$(CMSIS_DSP_DIR)/Include
+    SPEEX_SRCS += $(SPEEX_DIR)/libspeexdsp/kiss_fft_cmsis.c
+    CMSIS_DSP_SRCS := \
+      $(CMSIS_DSP_DIR)/Source/TransformFunctions/arm_cfft_f32.c \
+      $(CMSIS_DSP_DIR)/Source/TransformFunctions/arm_cfft_radix8_f32.c \
+      $(CMSIS_DSP_DIR)/Source/TransformFunctions/arm_bitreversal2.c \
+      $(CMSIS_DSP_DIR)/Source/CommonTables/arm_common_tables_f32_mini.c \
+      $(CMSIS_DSP_DIR)/Source/CommonTables/arm_const_structs_f32_mini.c \
+      $(CMSIS_DSP_DIR)/Source/BasicMathFunctions/arm_dot_prod_f32.c \
+      $(CMSIS_DSP_DIR)/Source/ComplexMathFunctions/arm_cmplx_mag_squared_f32.c
+    CMSIS_DSP_OBJS := $(patsubst $(CMSIS_DSP_DIR)/%.c,$(ALG_BUILD)/cmsis_dsp/%.o,$(CMSIS_DSP_SRCS))
+    ALG_LINK_OBJS += $(CMSIS_DSP_OBJS)
+    ALG_DEPS += $(CMSIS_DSP_OBJS:.o=.d)
+  endif
   SPEEX_SRCS += $(SPEEX_DIR)/libspeexdsp/fftwrap.c \
                 $(SPEEX_DIR)/libspeexdsp/kiss_fft.c \
                 $(SPEEX_DIR)/libspeexdsp/kiss_fftr.c \
@@ -134,6 +155,13 @@ $(ALG_BUILD)/speexdsp/%.o: $(SPEEX_DIR)/%.S | toolcheck
 	@echo "  AS(3a)  $<"
 	@mkdir -p $(dir $@)
 	$(Q)$(CC) $(ASFLAGS) -c $< -o $@
+
+ifeq ($(CMSIS_DSP),1)
+$(ALG_BUILD)/cmsis_dsp/%.o: $(ALG_ROOT)/cmsis_dsp/%.c | toolcheck
+	@echo "  CC(dsp) $<"
+	@mkdir -p $(dir $@)
+	$(Q)$(CC) $(ALG_3P_CFLAGS) -DARM_MATH_CM4 -DARM_MATH_LOOPUNROLL -I$(ALG_ROOT)/cmsis_dsp/Include -c $< -o $@
+endif
 
 $(SPEEX_LIB): $(SPEEX_OBJS) | toolcheck
 	@echo "  LD(3a)  $@"

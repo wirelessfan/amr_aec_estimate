@@ -536,6 +536,12 @@ void kiss_fft_stride(kiss_fft_cfg st,const kiss_fft_cpx *fin,kiss_fft_cpx *fout,
        kf_work(tmpbuf,fin,1,in_stride, st->factors,st);
        SPEEX_MOVE(fout,tmpbuf,st->nfft);*/
     } else {
+#if defined(USE_CMSIS_DSP) && !defined(FIXED_POINT)
+       if (in_stride == 1) {
+          extern int kiss_fft_cmsis_run(const kiss_fft_cfg st, const kiss_fft_cpx *fin, kiss_fft_cpx *fout);
+          if (kiss_fft_cmsis_run(st, fin, fout)) return;
+       }
+#endif
        kf_shuffle( fout, fin, 1,in_stride, st->factors,st);
        kf_work( fout, fin, 1,in_stride, st->factors,st, 1, in_stride, 1);
     }
