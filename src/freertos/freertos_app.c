@@ -18,6 +18,7 @@ History:
 #include "queue.h"
 
 #include "../app.h"
+#include "../test/test_voice_rtos.h"
 #include "bsp_gic.h"
 #include "freertos_port.h"
 
@@ -440,6 +441,11 @@ static int app_body(void *arg)
     rc = app_run_tests();
     printf("[freertos] tests   : %u ticks passed while the tests ran\r\n",
            (unsigned)(xTaskGetTickCount() - t0));
+
+    if (test_voice_rtos_run() != 0)
+    {
+        rc = set_rc(rc, RC_FREERTOS);
+    }
 
     rc = check_tick(rc);
     rc = check_queue(rc);

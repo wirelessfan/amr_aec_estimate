@@ -42,4 +42,5 @@ ifeq ($(FREERTOS_ENABLE),1)
   FREERTOS_CFLAGS := -I$(FREERTOS_ROOT) -I$(FREERTOS_KERNEL)/include \
                      -I$(FREERTOS_KERNEL)/portable/GCC/ARM_CA7
   $(BUILD)/freertos/%.o: CFLAGS += $(FREERTOS_CFLAGS)
+  $(BUILD)/test/test_voice_rtos.o: CFLAGS += $(FREERTOS_CFLAGS)
 endif

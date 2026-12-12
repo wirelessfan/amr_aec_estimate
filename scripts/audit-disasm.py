@@ -9,6 +9,7 @@
 
 用法：
     audit-disasm.py [--objdump PATH] [--nm PATH] [--all] [--top N] [--allow-arm NAME] ELF
+    audit-disasm.py --no-fpu [--objdump PATH] OBJ [OBJ ...]
 
 默认只列出"有看头"的函数（含 NEON / VFP / 软浮点调用，或 ARM 状态）和最大的若干函数，
 --all 列出全部。退出码：0 = 通过，1 = 发现软浮点调用，或允许名单之外的 ARM 状态函数。
@@ -82,6 +83,58 @@ def new_stat():
     return {"arm": 0, "thumb": 0, "neon": 0, "vfp": 0, "sys": 0, "soft": set()}
 
 
+
+def audit_no_fpu(objdump, files):
+    """按目标文件/ELF 审计：要求所有函数 NEON=0 且 VFP=0（允许 vmrs/vmsr 系统寄存器访问）。"""
+    violations = []
+    total_funcs = 0
+    print("非语音模块 FPU/NEON 隔离审计（--no-fpu，共 %d 个目标文件）：" % len(files))
+    for path in files:
+        cur = None
+        fstats = {}
+        order = []
+        for line in run(objdump, "-d", path).splitlines():
+            m = LABEL_RE.match(line)
+            if m:
+                lbl = m.group(2)
+                if not lbl.startswith(".") and not lbl.startswith("$"):
+                    cur = lbl
+                    if cur not in fstats:
+                        fstats[cur] = {"neon": 0, "vfp": 0, "sys": 0}
+                        order.append(cur)
+                continue
+            m = INSN_RE.match(line)
+            if not m or cur is None:
+                continue
+            body = m.group(3).split(";", 1)[0].strip()
+            if not body or body.startswith("."):
+                continue
+            parts = body.split(None, 1)
+            mnemonic = parts[0]
+            operands = parts[1] if len(parts) > 1 else ""
+            kind = classify(mnemonic, operands)
+            if kind:
+                fstats[cur][kind] += 1
+
+        total_funcs += len(order)
+        file_neon = sum(fstats[n]["neon"] for n in order)
+        file_vfp = sum(fstats[n]["vfp"] for n in order)
+        bad = [(n, fstats[n]["neon"], fstats[n]["vfp"])
+               for n in order if fstats[n]["neon"] or fstats[n]["vfp"]]
+        status = "FAIL" if bad else "PASS"
+        print("  [%s] %-52s funcs=%3d  NEON=%3d  VFP=%3d" % (
+            status, path[-52:], len(order), file_neon, file_vfp))
+        for n, nn, nv in bad:
+            print("         -> %s (NEON=%d, VFP=%d)" % (n, nn, nv))
+            violations.append((path, n, nn, nv))
+
+    if violations:
+        print("FAIL：发现 %d 个非语音函数含 VFP/NEON 指令（请检查浮点调用或 -O3 自动向量化）" % len(violations))
+        return 1
+    print("PASS：全部 %d 个目标文件（%d 个函数）零 VFP / 零 NEON 指令" % (len(files), total_funcs))
+    return 0
+
+
 def main():
     ap = argparse.ArgumentParser(description="ARM ELF 反汇编审计")
     ap.add_argument("--objdump", default="arm-none-eabi-objdump")
@@ -89,8 +142,13 @@ def main():
     ap.add_argument("--all", action="store_true", help="列出全部函数")
     ap.add_argument("--top", type=int, default=10, help="列出最大的 N 个函数，默认 10")
     ap.add_argument("--allow-arm", action="append", default=[], help="额外的允许 ARM 状态函数名")
-    ap.add_argument("elf")
+    ap.add_argument("--no-fpu", action="store_true",
+                    help="按模块严格检查零 VFP/NEON 指令（用于非语音内核/BSP/路由模块隔离门禁）")
+    ap.add_argument("files", nargs="+", metavar="ELF_OR_OBJ")
     args = ap.parse_args()
+    if args.no_fpu:
+        return audit_no_fpu(args.objdump, args.files)
+    args.elf = args.files[0]
     allow_arm = DEFAULT_ALLOW_ARM | set(args.allow_arm)
 
     # 函数范围用 nm -S 的地址和大小；非函数符号（数据）不算

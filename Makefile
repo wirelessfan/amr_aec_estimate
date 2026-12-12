@@ -77,7 +77,7 @@ SELFTEST_TEXT := amr_aec-semihosting-selftest-0123456789
 CFLAGS += -DSELFTEST_FILE='"$(SELFTEST_REL)"' -DSELFTEST_TEXT='"$(SELFTEST_TEXT)"'
 
 .DEFAULT_GOAL := all
-.PHONY: all run disasm audit size check gdb setup dist clean help toolcheck
+.PHONY: all run disasm audit audit-isolation size check gdb setup dist clean help toolcheck
 
 all: $(ELF) $(BIN)
 
@@ -126,13 +126,32 @@ audit: $(ELF)
 	@if [ -z "$(PYTHON)" ]; then echo "error: python 3.6+ not found"; exit 1; fi
 	@$(PYTHON) $(TOP)/scripts/audit-disasm.py --objdump "$(OBJDUMP)" --nm "$(NM)" $<
 
+# 非语音模块零 VFP/NEON 隔离审计（覆盖内核、BSP、桩代码，防 -O3 自动向量化泄漏）
+NO_FPU_OBJS := $(BUILD)/console.o $(BUILD)/semihost.o $(BUILD)/syscalls.o
+ifeq ($(FREERTOS_ENABLE),1)
+NO_FPU_OBJS += $(BUILD)/freertos/bsp_gic.o $(BUILD)/freertos/freertos_hooks.o \
+               $(BUILD)/freertos/kernel/tasks.o $(BUILD)/freertos/kernel/queue.o \
+               $(BUILD)/freertos/kernel/list.o $(BUILD)/freertos/kernel/timers.o \
+               $(BUILD)/freertos/kernel/event_groups.o $(BUILD)/freertos/kernel/stream_buffer.o \
+               $(BUILD)/freertos/kernel/portable/MemMang/heap_4.o \
+               $(BUILD)/freertos/kernel/portable/GCC/ARM_CA7/port.o
+endif
+
+# 强制非语音目标文件仅用通用寄存器（禁止 -O2 memset/memcpy 展开或 -O3 自动向量化生成 NEON），
+# 同时保留与 -mfloat-abi=hard -mfpu=neon 完全一致的 ELF EABI 链接属性。
+$(NO_FPU_OBJS): CFLAGS += -mgeneral-regs-only
+
+audit-isolation: $(NO_FPU_OBJS)
+	@if [ -z "$(PYTHON)" ]; then echo "error: python 3.6+ not found"; exit 1; fi
+	@$(PYTHON) $(TOP)/scripts/audit-disasm.py --no-fpu --objdump "$(OBJDUMP)" $(NO_FPU_OBJS)
+
 disasm: $(LST)
 	@echo "disassembly: $(LST)"
 
 size: $(ELF)
 	@$(SIZE) -A $<
 
-check: all run audit
+check: all run audit audit-isolation
 
 gdb: $(ELF)
 	@echo "in another terminal: arm-none-eabi-gdb $(ELF) -ex 'target remote localhost:1234'"
@@ -153,7 +172,7 @@ clean:
 	$(Q)rm -rf $(TOP)/build
 
 help:
-	@echo "targets: setup / all / run / audit / disasm / size / check / gdb / clean"
+	@echo "targets: setup / all / run / audit / audit-isolation / disasm / size / check / gdb / clean"
 	@echo "variables: CONFIG=release|debug  OPT=-O2|-Os|-O3  MFPU=neon|neon-vfpv4  AMR_ENABLE_NB=1|0 AMR_ENABLE_WB=1|0  ALG_PRESET=speexdsp|webrtc|hybrid|none  AEC_IMPL=... NS_IMPL=... AGC_IMPL=...  SPEEX_FIXED=1|0  AECM_NEON=0|1  V=1"
 
 -include $(DEPS)

@@ -31,10 +31,12 @@
 - **按需触发项（Phase 2B）**：
   - 若真机暗室预认证发现开源 MDF+RES 无法满足免提 TCLw/双讲要求且不采用商用库，再评估引入 **WebRTC AEC3**（C++17）与 **RNNoise-16k**。
 
-### Phase 3：单线程 FPU/NEON 隔离与 `freertos_bw` 集成设计 — **待开展**
-- **内容**：
-  1. 针对 `freertos_bw`（`-mfloat-abi=hard -mfpu=neon`，`configUSE_TASK_FPU_SUPPORT = 1`），明确语音任务调用 `vPortTaskUsesFPU()` 的接入点、上下文保存开销与 ISR 保护策略。
-  2. 交付基于 Cortex-A7 **`FPEXC.EN`（bit 30）** 的任务切换硬件防呆门控方案，并在 `scripts/audit-disasm.py` 中补充“非语音模块零 VFP/NEON 指令”按模块审计模式（覆盖 `-O3` 整数自动向量化风险）。
+### Phase 3：单线程 FPU/NEON 隔离与 `freertos_bw` 集成设计 — **已完成**
+- **目录/文档**：`src/test/test_voice_rtos.c`、`scripts/audit-disasm.py`、`Makefile`、`docs/freertos-fpu-isolation.md`
+- **已完成交付物**：
+  1. **FreeRTOS 10 ms 全双工语音任务集成验证**（`src/test/test_voice_rtos.c`）：合入 `feat/freertos-dev`（FreeRTOS V10.3.1）后，落地真实 10 ms 周期语音任务（`AMR-WB/NB 解码 → 20→10 ms 切片 → 15 ms 回声 → alg_3a 静态句柄 → 10→20 ms 拼接 → AMR-WB/NB 编码`），入口调用 `vPortTaskUsesFPU()`，与高优先级 NEON 任务并发抢占实测 `d8–d15` 100% 完好、栈高水位峰值 `11,044 / 16,384 B`。
+  2. **非语音模块零 VFP/NEON 自动化门禁**：`scripts/audit-disasm.py --no-fpu` + `make audit-isolation` 已接入 `make check`，自动扫描内核/BSP/桩代码 `.o` 文件确保零 VFP/NEON 泄漏（覆盖 `-O3` 自动向量化风险）。
+  3. **`freertos_bw` 集成与 `FPEXC.EN` 硬件门控方案**（`docs/freertos-fpu-isolation.md`）：给出不改动本仓内核前提下可直接合入 `freertos_bw` 的 `portASM.s` + `port.c` `FPEXC.EN`（bit 30）精确补丁，并记录 `newlib` `memchr` 含 22 条 NEON 指令的实测风险点。
 
 ### Phase 4：真板周期精确测速交接（800 MHz Cortex-A7） — **待开展**
 - **内容**：
