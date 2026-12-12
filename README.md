@@ -145,7 +145,7 @@ Linux 的包。打包会校验内容总字节数、关键文件哈希、链接�
 | --- | --- |
 | Windows + Git Bash（`mingw32-make`），裁剪后的 Windows 包 | `make check`、`make MFPU=neon-vfpv4 check` 通过 |
 | Ubuntu 22.04 x86_64（glibc 2.35），仓库自带的 Linux 包 | `make setup` 后 `make check`、`make MFPU=neon-vfpv4 check` 通过 |
-| Debian 12（Gemini 沙箱，glibc 2.36） | 单 multilib 的旧包 `make check` 实测通过（Gemini 报告）；带 `neon-vfpv4` multilib 的当前包待重跑 |
+| Debian 12（Gemini 沙箱，glibc 2.36） | 当前包 `make check`、`make MFPU=neon-vfpv4 check` 通过（Gemini 报告） |
 
 QEMU 包里自带的 `libresolv-2.28.so` 依赖 glibc 的内部接口（`GLIBC_PRIVATE`），这是换 glibc
 版本时唯一的风险点，在 Ubuntu 22.04 和 Debian 12 上实跑都没有问题。
