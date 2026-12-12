@@ -21,7 +21,8 @@ NM      := $(GCC_PREFIX)nm$(EXE)
 #
 # MFPU=neon        与产品固件一致（VFPv3 + NEON，不生成 vfma）
 # MFPU=neon-vfpv4  Cortex-A7 的真实 FPU（VFPv4），会用上 vfma.f32 / q 寄存器
-# 换 MFPU 后 gcc 选到的还是同一个 multilib（thumb/v7-a+simd/hard）。
+# -mfpu 决定 gcc 选中的 multilib（-mthumb / -marm 不影响），两个包里都带：
+#   neon -> thumb/v7-a+simd/hard    neon-vfpv4 -> thumb/v7ve+simd/hard
 # ---------------------------------------------------------------------------
 MFPU ?= neon
 CSTD ?= gnu99

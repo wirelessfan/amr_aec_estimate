@@ -33,9 +33,9 @@ QEMU_TOP = "qemu"
 OFFICIAL_PACKAGES = (
     # (宿主平台, 官方包文件名, 裁剪后文件名)
     ("linux-x64", "gcc-arm-none-eabi-10.3-2021.10-x86_64-linux.tar.bz2",
-     "gcc-arm-none-eabi-10.3.1-v7-a-simd-hard-linux-x64.tar.xz"),
+     "gcc-arm-none-eabi-10.3.1-cortex-a7-hard-linux-x64.tar.xz"),
     ("win32-x64", "gcc-arm-none-eabi-10.3-2021.10-win32.zip",
-     "gcc-arm-none-eabi-10.3.1-v7-a-simd-hard-win32-x64.tar.xz"),
+     "gcc-arm-none-eabi-10.3.1-cortex-a7-hard-win32-x64.tar.xz"),
     ("linux-x64", "xpack-qemu-arm-9.2.4-1-linux-x64.tar.gz",
      "qemu-system-arm-9.2.4-linux-x64.tar.xz"),
     ("win32-x64", "xpack-qemu-arm-9.2.4-1-win32-x64.zip",
@@ -48,10 +48,12 @@ GCC_BINUTILS = (
     "size strings strip addr2line c++filt elfedit gcc-ar gcc-nm gcc-ranlib"
 ).split()
 
-# Cortex-A7 -mthumb -mcpu=cortex-a7 -mfpu=neon -mfloat-abi=hard 选中的 multilib，
-# 是 lib/gcc/<ver>/thumb/ 和 arm-none-eabi/lib/thumb/ 下的目录名；
-# -marm、-mfpu=vfpv4 / neon-vfpv4 落在同一个目录。
-DEFAULT_MULTILIB = "v7-a+simd/hard"
+# -mcpu=cortex-a7 -mfloat-abi=hard 选中的 multilib，是 lib/gcc/<ver>/thumb/ 和
+# arm-none-eabi/lib/thumb/ 下的目录名。-mthumb / -marm 不影响目录，由 -mfpu 决定：
+#   -mfpu=neon         -> v7-a+simd/hard   （与 freertos_bw 产品固件一致）
+#   -mfpu=neon-vfpv4   -> v7ve+simd/hard   （A7 的真实 FPU，会生成 vfma）
+# softfp / soft ABI 落在别的目录（v7-a+simd/softfp、v7-a/nofp），不在包里。
+DEFAULT_MULTILIBS = ("v7-a+simd/hard", "v7ve+simd/hard")
 
 # 裁剪结果里必须有的文件：fnmatch 模式，每一个都得匹配到，否则算打包失败。
 # "%s" 处填 multilib 目录名。
@@ -271,7 +273,7 @@ def main():
     p.add_argument("src")
     p.add_argument("dst")
     p.add_argument("--multilib", action="append", default=[],
-                   help="保留的 multilib 目录（thumb/ 之下），可重复；默认 %s" % DEFAULT_MULTILIB)
+                   help="保留的 multilib 目录（thumb/ 之下），可重复；默认 %s" % " ".join(DEFAULT_MULTILIBS))
     p = sub.add_parser("qemu", help="裁剪 xPack qemu-system-arm")
     p.add_argument("src")
     p.add_argument("dst")
@@ -283,7 +285,7 @@ def main():
 
     qemu_required = [QEMU_TOP + "/" + pat for pat in REQUIRED_QEMU_FILES]
     if args.cmd == "toolchain":
-        multilibs = args.multilib or [DEFAULT_MULTILIB]
+        multilibs = args.multilib or list(DEFAULT_MULTILIBS)
         finish(args.dst, "toolchain", pack(args.src, args.dst, GCC_TOP, toolchain_rules(multilibs)),
                required_toolchain(multilibs))
     elif args.cmd == "qemu":
@@ -298,8 +300,8 @@ def main():
                 sys.exit("error: 找不到官方包 %s" % src)
             dst = os.path.join(args.out_dir, dst_name)
             if src_name.startswith("gcc-"):
-                finish(dst, "toolchain", pack(src, dst, GCC_TOP, toolchain_rules([DEFAULT_MULTILIB])),
-                       required_toolchain([DEFAULT_MULTILIB]))
+                finish(dst, "toolchain", pack(src, dst, GCC_TOP, toolchain_rules(DEFAULT_MULTILIBS)),
+                       required_toolchain(DEFAULT_MULTILIBS))
             else:
                 finish(dst, "qemu", pack(src, dst, QEMU_TOP, QEMU_RULES), qemu_required)
 

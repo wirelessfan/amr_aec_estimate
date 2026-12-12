@@ -21,13 +21,13 @@
 : "${TOOLS_RELEASE:=https://github.com/wirelessfan/amr_aec_estimate/releases/download/tools-v1}"
 
 # Linux x86_64：Debian 12 / Ubuntu 22.04 实测可用（gcc 最高只要 GLIBC_2.14，qemu 最高 GLIBC_2.28）
-GCC_linux_x64="gcc-arm-none-eabi-10.3.1-v7-a-simd-hard-linux-x64.tar.xz"
-GCC_linux_x64_SHA256="69b497865aec0d717ad849fdef7c354a51fa1370d68e20ea95136e14a155e692"
+GCC_linux_x64="gcc-arm-none-eabi-10.3.1-cortex-a7-hard-linux-x64.tar.xz"
+GCC_linux_x64_SHA256="5ea1939eeab946990df6f5f630ed837e0e0822408c2962507c0edc64029be3f5"
 QEMU_linux_x64="qemu-system-arm-9.2.4-linux-x64.tar.xz"
 QEMU_linux_x64_SHA256="d59fc197b5c8e12c3055e44b0e52614fc43fdb899409e36bbd988049a4246d06"
 
 # Windows x86_64：Git Bash / msys2
-GCC_win32_x64="gcc-arm-none-eabi-10.3.1-v7-a-simd-hard-win32-x64.tar.xz"
-GCC_win32_x64_SHA256="ea398c158057504f0445257c3e8d473aac1aac6654458564ff62bb278795cb68"
+GCC_win32_x64="gcc-arm-none-eabi-10.3.1-cortex-a7-hard-win32-x64.tar.xz"
+GCC_win32_x64_SHA256="40506b9d970cd41724bf77046c3bcd5d2cf0d27ed1d71291d1f523cdd6af1372"
 QEMU_win32_x64="qemu-system-arm-9.2.4-win32-x64.tar.xz"
 QEMU_win32_x64_SHA256="150fafec21d7cdc755640890bc26633e54034b1b88c2d9a70592dc6e020eac38"

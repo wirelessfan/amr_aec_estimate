@@ -6,8 +6,9 @@
 
 - 宿主机：Linux x86_64，Debian 12（glibc 2.36），有 `make`、`python3`、`tar`、`xz`。
 - 工具在 `tools/` 下，由 `make setup` 安装，不要修改：
-  - `tools/gcc-arm-none-eabi`：gcc / g++ 10.3.1，binutils，newlib。只带 `thumb/v7-a+simd/hard`
-    一个 multilib，没有 gdb。
+  - `tools/gcc-arm-none-eabi`：gcc / g++ 10.3.1，binutils，newlib。带两个 multilib：
+    `thumb/v7-a+simd/hard`（`MFPU=neon` 用）和 `thumb/v7ve+simd/hard`（`MFPU=neon-vfpv4` 用），
+    没有 gdb。`-mfloat-abi=softfp` / `soft` 的库不在包里。
   - `tools/qemu/bin/qemu-system-arm`：QEMU 9.2.4。
 - 目标：Cortex-A7 裸机程序，QEMU `-M virt -cpu cortex-a7`，C 代码编译成 Thumb-2，硬浮点
   VFP/NEON（`-mfloat-abi=hard`）。
