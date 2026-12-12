@@ -1,0 +1,171 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 640" width="1120" height="640" font-family="'Segoe UI', 'PingFang SC', 'Microsoft YaHei', Arial, sans-serif">
+  <defs>
+    <marker id="arr-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#1d4ed8"/>
+    </marker>
+    <marker id="arr-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#15803d"/>
+    </marker>
+    <marker id="arr-orange" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#c2410c"/>
+    </marker>
+    <marker id="arr-gray" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#475569"/>
+    </marker>
+    <filter id="shadow" x="-4%" y="-4%" width="108%" height="112%">
+      <feDropShadow dx="0" dy="1.5" stdDeviation="2" flood-color="#0f172a" flood-opacity="0.08"/>
+    </filter>
+  </defs>
+
+  <!-- Background -->
+  <rect x="0" y="0" width="1120" height="640" rx="12" fill="#f8fafc"/>
+
+  <!-- Title -->
+  <text x="28" y="36" font-size="19" font-weight="700" fill="#0f172a">Cortex-A7 (800 MHz / FreeRTOS) 全双工语音数据流与 FPU/NEON 隔离架构</text>
+  <text x="28" y="56" font-size="12.5" fill="#475569">采样率：16 kHz (AMR-WB, 10 ms = 160 采样点 / 20 ms = 320 采样点) 或 8 kHz (AMR-NB, 10 ms = 80 / 20 ms = 160 采样点)</text>
+
+  <!-- Voice Task Isolation Box -->
+  <rect x="200" y="76" width="690" height="412" rx="12" fill="#eff6ff" stroke="#3b82f6" stroke-width="2" stroke-dasharray="8,5"/>
+  <rect x="216" y="65" width="372" height="24" rx="5" fill="#1d4ed8"/>
+  <text x="228" y="81" font-size="12" font-weight="700" fill="#ffffff">FreeRTOS 语音任务独占域 · vPortTaskUsesFPU() · 允许 VFPv4 / NEON</text>
+
+  <!-- Modem / Cellular Stack (Left) -->
+  <rect x="24" y="106" width="144" height="350" rx="10" fill="#ffffff" stroke="#94a3b8" stroke-width="1.5" filter="url(#shadow)"/>
+  <text x="96" y="132" text-anchor="middle" font-size="13.5" font-weight="700" fill="#1e293b">蜂窝基带 / RTP</text>
+  <text x="96" y="150" text-anchor="middle" font-size="11" fill="#64748b">VoLTE / CS 语音通道</text>
+  <rect x="38" y="172" width="116" height="58" rx="6" fill="#dbeafe" stroke="#60a5fa"/>
+  <text x="96" y="196" text-anchor="middle" font-size="12" font-weight="600" fill="#1e3a8a">下行码流 Rx</text>
+  <text x="96" y="214" text-anchor="middle" font-size="10.5" fill="#1d4ed8">AMR-WB 18–61 B/20ms</text>
+  <rect x="38" y="346" width="116" height="58" rx="6" fill="#dcfce7" stroke="#4ade80"/>
+  <text x="96" y="370" text-anchor="middle" font-size="12" font-weight="600" fill="#14532d">上行码流 Tx</text>
+  <text x="96" y="388" text-anchor="middle" font-size="10.5" fill="#15803d">AMR-WB 18–61 B/20ms</text>
+  <text x="96" y="438" text-anchor="middle" font-size="10.5" fill="#64748b">（可选 AMR-NB 13–32 B）</text>
+
+  <!-- DOWNLINK PATH (Top Row inside Voice Task) -->
+  <text x="220" y="114" font-size="12" font-weight="700" fill="#1d4ed8">▼ 下行播放通路 (Downlink / Far-End)</text>
+
+  <!-- AMR-WB/NB Decoder -->
+  <rect x="220" y="128" width="170" height="78" rx="8" fill="#ffffff" stroke="#2563eb" stroke-width="1.5" filter="url(#shadow)"/>
+  <text x="305" y="150" text-anchor="middle" font-size="13" font-weight="700" fill="#1e3a8a">AMR-WB / NB 解码</text>
+  <text x="305" y="168" text-anchor="middle" font-size="11" fill="#334155">opencore-amr (定点 C99)</text>
+  <text x="305" y="185" text-anchor="middle" font-size="10.5" fill="#1d4ed8">TS 26.174 100% 比特精确</text>
+
+  <!-- 20ms -> 10ms Frame Slicer -->
+  <rect x="442" y="128" width="166" height="78" rx="8" fill="#ffffff" stroke="#3b82f6" stroke-width="1.5" filter="url(#shadow)"/>
+  <text x="525" y="150" text-anchor="middle" font-size="12.5" font-weight="700" fill="#1e3a8a">20 ms → 10 ms 切帧</text>
+  <text x="525" y="168" text-anchor="middle" font-size="11" fill="#334155">RingBuffer / 同步对齐</text>
+  <text x="525" y="185" text-anchor="middle" font-size="10.5" fill="#475569">160 samples / 10 ms</text>
+
+  <!-- Rx PEQ / DRC -->
+  <rect x="664" y="128" width="196" height="78" rx="8" fill="#ffffff" stroke="#3b82f6" stroke-width="1.5" filter="url(#shadow)"/>
+  <text x="762" y="150" text-anchor="middle" font-size="12.5" font-weight="700" fill="#1e3a8a">下行 PEQ + DRC 限幅</text>
+  <text x="762" y="168" text-anchor="middle" font-size="11" fill="#334155">TS 26.132 RLR 掩膜校准</text>
+  <text x="762" y="185" text-anchor="middle" font-size="10.5" fill="#c2410c">防功放削波（保护线性 AEC）</text>
+
+  <!-- Arrows Downlink -->
+  <line x1="154" y1="201" x2="218" y2="167" stroke="#1d4ed8" stroke-width="2" marker-end="url(#arr-blue)"/>
+  <line x1="390" y1="167" x2="440" y2="167" stroke="#1d4ed8" stroke-width="2" marker-end="url(#arr-blue)"/>
+  <text x="415" y="158" text-anchor="middle" font-size="10" fill="#1d4ed8">20ms</text>
+  <line x1="608" y1="167" x2="662" y2="167" stroke="#1d4ed8" stroke-width="2" marker-end="url(#arr-blue)"/>
+  <text x="635" y="158" text-anchor="middle" font-size="10" fill="#1d4ed8">10ms</text>
+
+  <!-- Far-Ref Tap (CRITICAL) -->
+  <circle cx="874" cy="167" r="5" fill="#c2410c"/>
+  <line x1="860" y1="167" x2="918" y2="167" stroke="#1d4ed8" stroke-width="2" marker-end="url(#arr-blue)"/>
+  <path d="M 874 172 L 874 260 L 758 260 L 758 310" fill="none" stroke="#c2410c" stroke-width="2.2" stroke-dasharray="6,3" marker-end="url(#arr-orange)"/>
+  <rect x="692" y="236" width="176" height="22" rx="4" fill="#ffedd5" stroke="#fb923c"/>
+  <text x="780" y="251" text-anchor="middle" font-size="11" font-weight="700" fill="#9a3412">远端参考信号 far_ref (DRC后)</text>
+
+  <!-- Acoustic Codec & Speaker/Mic (Right) -->
+  <rect x="922" y="106" width="174" height="350" rx="10" fill="#ffffff" stroke="#94a3b8" stroke-width="1.5" filter="url(#shadow)"/>
+  <text x="1009" y="130" text-anchor="middle" font-size="13.5" font-weight="700" fill="#1e293b">音频 Codec / I2S</text>
+  <text x="1009" y="147" text-anchor="middle" font-size="10.5" fill="#64748b">同源主时钟 · 固定 DMA 延时</text>
+
+  <rect x="940" y="156" width="138" height="44" rx="6" fill="#dbeafe" stroke="#60a5fa"/>
+  <text x="1009" y="176" text-anchor="middle" font-size="12" font-weight="700" fill="#1e3a8a">DAC → 功放 / 扬声器</text>
+  <text x="1009" y="192" text-anchor="middle" font-size="10" fill="#1d4ed8">I2S Tx DMA (10 ms)</text>
+
+  <!-- Acoustic Echo Path -->
+  <path d="M 1009 200 L 1009 322" fill="none" stroke="#c2410c" stroke-width="2.5" stroke-dasharray="5,4" marker-end="url(#arr-orange)"/>
+  <rect x="932" y="226" width="154" height="72" rx="6" fill="#fff7ed" stroke="#fdba74"/>
+  <text x="1009" y="245" text-anchor="middle" font-size="11.5" font-weight="700" fill="#9a3412">声学回声路径 (腔体+房间)</text>
+  <text x="1009" y="262" text-anchor="middle" font-size="10.5" fill="#c2410c">免提尾长：64–128 ms</text>
+  <text x="1009" y="278" text-anchor="middle" font-size="10.5" fill="#c2410c">非线性失真 + 叠加近端人声</text>
+
+  <rect x="940" y="326" width="138" height="44" rx="6" fill="#dcfce7" stroke="#4ade80"/>
+  <text x="1009" y="346" text-anchor="middle" font-size="12" font-weight="700" fill="#14532d">麦克风 → ADC</text>
+  <text x="1009" y="362" text-anchor="middle" font-size="10" fill="#15803d">I2S Rx DMA (10 ms)</text>
+
+  <text x="1009" y="408" text-anchor="middle" font-size="10.5" fill="#475569">注：听筒侧音 (STMR)</text>
+  <text x="1009" y="424" text-anchor="middle" font-size="10.5" fill="#475569">在 Codec 硬件内部闭合</text>
+
+  <!-- UPLINK PATH (Bottom Row inside Voice Task) -->
+  <text x="220" y="298" font-size="12" font-weight="700" fill="#15803d">▲ 上行采集与处理通路 (Uplink / Near-End，核心 3A 边界)</text>
+
+  <!-- alg_3a unified box -->
+  <rect x="520" y="314" width="340" height="148" rx="10" fill="#f0fdf4" stroke="#16a34a" stroke-width="2" filter="url(#shadow)"/>
+  <text x="690" y="336" text-anchor="middle" font-size="13" font-weight="700" fill="#14532d">alg_3a 统一接口 (alg_3a.h · 静态句柄 712 B)</text>
+  <text x="690" y="352" text-anchor="middle" font-size="10.5" fill="#166534">10 ms 帧处理 · 按目录链接切换开源/商用 3A</text>
+
+  <!-- Internal 3A boxes -->
+  <rect x="748" y="364" width="98" height="54" rx="6" fill="#ffffff" stroke="#16a34a" stroke-width="1.3"/>
+  <text x="797" y="386" text-anchor="middle" font-size="12" font-weight="700" fill="#14532d">1. AEC</text>
+  <text x="797" y="404" text-anchor="middle" font-size="10" fill="#334155">64 / 128 ms</text>
+
+  <rect x="638" y="364" width="94" height="54" rx="6" fill="#ffffff" stroke="#16a34a" stroke-width="1.3"/>
+  <text x="685" y="386" text-anchor="middle" font-size="12" font-weight="700" fill="#14532d">2. RES / NS</text>
+  <text x="685" y="404" text-anchor="middle" font-size="10" fill="#334155">残余抑制+降噪</text>
+
+  <rect x="534" y="364" width="88" height="54" rx="6" fill="#ffffff" stroke="#16a34a" stroke-width="1.3"/>
+  <text x="578" y="386" text-anchor="middle" font-size="12" font-weight="700" fill="#14532d">3. AGC</text>
+  <text x="578" y="404" text-anchor="middle" font-size="10" fill="#334155">增益 + 限幅</text>
+
+  <!-- Internal 3A flow arrows (right to left) -->
+  <line x1="748" y1="391" x2="734" y2="391" stroke="#15803d" stroke-width="1.8" marker-end="url(#arr-green)"/>
+  <line x1="638" y1="391" x2="624" y2="391" stroke="#15803d" stroke-width="1.8" marker-end="url(#arr-green)"/>
+  <!-- RES side-chain inside alg_3a -->
+  <path d="M 797 418 L 797 444 L 685 444 L 685 420" fill="none" stroke="#c2410c" stroke-width="1.6" stroke-dasharray="4,3" marker-end="url(#arr-orange)"/>
+  <text x="741" y="456" text-anchor="middle" font-size="9.5" font-weight="600" fill="#9a3412">残余回声谱联动 (Speex RES)</text>
+
+  <!-- Tx 10ms -> 20ms + PEQ -->
+  <rect x="382" y="346" width="110" height="84" rx="8" fill="#ffffff" stroke="#16a34a" stroke-width="1.5" filter="url(#shadow)"/>
+  <text x="437" y="368" text-anchor="middle" font-size="12" font-weight="700" fill="#14532d">拼帧 + Tx PEQ</text>
+  <text x="437" y="386" text-anchor="middle" font-size="10.5" fill="#334155">10 ms → 20 ms</text>
+  <text x="437" y="403" text-anchor="middle" font-size="10.5" fill="#334155">SLR 频响校准</text>
+  <text x="437" y="419" text-anchor="middle" font-size="10" fill="#475569">320 samples</text>
+
+  <!-- AMR-WB/NB Encoder -->
+  <rect x="218" y="346" width="140" height="84" rx="8" fill="#ffffff" stroke="#16a34a" stroke-width="1.5" filter="url(#shadow)"/>
+  <text x="288" y="368" text-anchor="middle" font-size="12.5" font-weight="700" fill="#14532d">AMR-WB / NB 编码</text>
+  <text x="288" y="386" text-anchor="middle" font-size="10.5" fill="#334155">vo-amrwbenc (定点)</text>
+  <text x="288" y="403" text-anchor="middle" font-size="10.5" fill="#334155">opencore-amrnb</text>
+  <text x="288" y="419" text-anchor="middle" font-size="10" fill="#15803d">宏开关二选一或共存</text>
+
+  <!-- Uplink Arrows (right to left) -->
+  <line x1="940" y1="348" x2="862" y2="380" stroke="#15803d" stroke-width="2" marker-end="url(#arr-green)"/>
+  <text x="898" y="348" text-anchor="middle" font-size="10" font-weight="600" fill="#15803d">mic_in</text>
+  <text x="898" y="361" text-anchor="middle" font-size="9.5" fill="#475569">(HPF 100Hz)</text>
+  <line x1="520" y1="388" x2="494" y2="388" stroke="#15803d" stroke-width="2" marker-end="url(#arr-green)"/>
+  <line x1="382" y1="388" x2="360" y2="388" stroke="#15803d" stroke-width="2" marker-end="url(#arr-green)"/>
+  <line x1="218" y1="388" x2="156" y2="375" stroke="#15803d" stroke-width="2" marker-end="url(#arr-green)"/>
+
+  <!-- Bottom Non-Voice Domain (MiFi Routing & ISR Isolation) -->
+  <rect x="24" y="512" width="1072" height="106" rx="10" fill="#f1f5f9" stroke="#64748b" stroke-width="1.5"/>
+  <rect x="40" y="500" width="380" height="24" rx="5" fill="#334155"/>
+  <text x="52" y="516" font-size="12" font-weight="700" fill="#ffffff">非语音域：MiFi 路由转发 (~500 MHz) + 全部中断 ISR</text>
+
+  <rect x="44" y="536" width="316" height="66" rx="6" fill="#ffffff" stroke="#cbd5e1"/>
+  <text x="202" y="558" text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">硬件与编译隔离规则</text>
+  <text x="202" y="576" text-anchor="middle" font-size="11" fill="#334155">严禁调用 vPortTaskUsesFPU()，不触发 256 B 寄存器压栈</text>
+  <text x="202" y="592" text-anchor="middle" font-size="11" fill="#334155">保持 -O2 / -fno-tree-vectorize，防 -O3 整数自动向量化</text>
+
+  <rect x="382" y="536" width="340" height="66" rx="6" fill="#ffffff" stroke="#cbd5e1"/>
+  <text x="552" y="558" text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">算力与内存预算边界 (800 MHz Cortex-A7)</text>
+  <text x="552" y="576" text-anchor="middle" font-size="11" fill="#334155">总剩余预算 ~300 MHz · 10 ms 帧硬实时防 underrun</text>
+  <text x="552" y="592" text-anchor="middle" font-size="11" fill="#334155">3A 堆：54.8–106.9 KB · AMR-WB only .text 153.6 KB</text>
+
+  <rect x="744" y="536" width="332" height="66" rx="6" fill="#ffffff" stroke="#cbd5e1"/>
+  <text x="910" y="558" text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">构建与运行期防呆门禁</text>
+  <text x="910" y="576" text-anchor="middle" font-size="11" fill="#334155">构建期：audit-disasm.py 按模块校验零 VFP/NEON</text>
+  <text x="910" y="592" text-anchor="middle" font-size="11" fill="#334155">运行期：FPEXC.EN (bit 30) 硬件捕获非法 FPU 访问</text>
+</svg>
