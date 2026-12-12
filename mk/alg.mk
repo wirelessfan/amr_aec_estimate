@@ -94,7 +94,7 @@ ifeq ($(AEC_IMPL),speexdsp)
       $(error SPEEX_NEON=1 is for floating-point SpeexDSP MDF; set SPEEX_FIXED=0)
     endif
     SPEEX_DEFS += -DSPEEX_USE_NEON
-    SPEEX_ASM_SRCS += $(SPEEX_DIR)/libspeexdsp/mdf_neon.S
+    SPEEX_ASM_SRCS += $(SPEEX_DIR)/libspeexdsp/mdf_neon.S $(SPEEX_DIR)/libspeexdsp/kiss_fft_neon.S
   endif
 endif
 ifeq ($(NS_IMPL),speexdsp)

@@ -672,3 +672,361 @@ down_samp_neon:
 
     pop     {r4-r8, pc}
     .size down_samp_neon, . - down_samp_neon
+
+
+/* ============================================================================
+ * void search_ixiy_neon(Word16 nb_pos_ix, Word16 track_x, Word16 track_y,
+ *                       Word16 *ps, Word16 *alp, Word16 *ix, Word16 *iy,
+ *                       Word16 dn[], Word16 dn2[], Word16 cor_x[],
+ *                       Word16 cor_y[], Word16 rrixiy[][256])
+ *   r0 = nb_pos_ix, r1 = track_x, r2 = track_y, r3 = ps
+ *   Stack args (before push):
+ *     [+0] = alp, [+4] = ix, [+8] = iy, [+12] = dn, [+16] = dn2,
+ *     [+20] = cor_x, [+24] = cor_y, [+28] = rrixiy
+ * ============================================================================ */
+    .align 2
+    .global search_ixiy_neon
+    .thumb_func
+    .type search_ixiy_neon, %function
+search_ixiy_neon:
+    push    {r4-r11, lr}
+    /* 9 regs pushed = 36 bytes; reserve 64 bytes local for interleaved (sq, alp_16) pairs */
+    sub     sp, sp, #72
+    str     r3, [sp, #64]               /* save ps pointer */
+    /* Stack arg base = sp + 108:
+     *   [sp+108]=alp, [sp+112]=ix, [sp+116]=iy, [sp+120]=dn,
+     *   [sp+124]=dn2, [sp+128]=cor_x, [sp+132]=cor_y, [sp+136]=rrixiy
+     */
+
+    /* Deinterleave dn[track_y + 4*m] (m=0..15) into q8 (m=0..7) & q9 (m=8..15) */
+    ldr     r4, [sp, #120]              /* r4 = dn */
+    add     r5, r4, r2, lsl #1          /* &dn[track_y] */
+    movs    r6, #8                      /* stride = 4 shorts = 8 bytes */
+    vld1.16 {d16[0]}, [r5], r6
+    vld1.16 {d16[1]}, [r5], r6
+    vld1.16 {d16[2]}, [r5], r6
+    vld1.16 {d16[3]}, [r5], r6
+    vld1.16 {d17[0]}, [r5], r6
+    vld1.16 {d17[1]}, [r5], r6
+    vld1.16 {d17[2]}, [r5], r6
+    vld1.16 {d17[3]}, [r5], r6
+    vld1.16 {d18[0]}, [r5], r6
+    vld1.16 {d18[1]}, [r5], r6
+    vld1.16 {d18[2]}, [r5], r6
+    vld1.16 {d18[3]}, [r5], r6
+    vld1.16 {d19[0]}, [r5], r6
+    vld1.16 {d19[1]}, [r5], r6
+    vld1.16 {d19[2]}, [r5], r6
+    vld1.16 {d19[3]}, [r5]
+
+    /* Pin cor_y[0..15] in q10 (d20,d21) and q11 (d22,d23) */
+    ldr     r5, [sp, #132]              /* cor_y */
+    vld1.16 {d20, d21, d22, d23}, [r5]
+
+    /* alp0 = (*alp << 16) + 0x8000 -> keep in d30[0] (freeing a core reg!) */
+    ldr     r5, [sp, #108]              /* alp ptr */
+    ldrsh   r5, [r5]
+    lsl     r5, r5, #16
+    add     r5, r5, #0x8000
+    vmov.32 d30[0], r5
+
+    /* thres_ix = nb_pos_ix - 8 -> keep in d30[1] */
+    sub     r0, r0, #8
+    vmov.32 d30[1], r0
+
+    /* *ps value -> keep in d31[0] */
+    ldrsh   r0, [r3]
+    vmov.32 d31[0], r0
+
+    /* track_y -> keep in d31[1] */
+    vmov.32 d31[1], r2
+
+    /* Register assignments for outer x loop:
+     *   r4  = dn
+     *   r5  = p0 (cor_x)
+     *   r6  = p2 (&rrixiy[track_x][0])
+     *   r7  = x (track_x, track_x+4, ..., < 64)
+     *   r8  = sqk (init -1)
+     *   r9  = alpk (init 1)
+     *   r10 = dn2
+     */
+    ldr     r5, [sp, #128]              /* cor_x */
+    ldr     r6, [sp, #136]              /* rrixiy */
+    add     r6, r6, r1, lsl #9          /* &rrixiy[track_x][0] (256*2 = 512 bytes) */
+    mov     r7, r1                      /* x = track_x */
+    mov     r8, #-1                     /* sqk = -1 */
+    movs    r9, #1                      /* alpk = 1 */
+    ldr     r10, [sp, #124]             /* dn2 */
+
+.Lsix_outer:
+    ldrsh   r0, [r5], #2                /* *p0++ */
+    ldrsh   r1, [r10, r7, lsl #1]       /* dn2[x] */
+    vmov.32 r2, d30[1]                  /* thres_ix */
+    cmp     r1, r2
+    bge     .Lsix_skip_x
+
+    /* Active x: ps1 = *ps + dn[x]; alp1 = alp0 + (*p0 << 13) */
+    vmov.32 r1, d31[0]                  /* *ps */
+    ldrsh   r2, [r4, r7, lsl #1]        /* dn[x] */
+    add     r1, r1, r2                  /* ps1 */
+    vmov.32 r2, d30[0]                  /* alp0 */
+    add     r2, r2, r0, lsl #13         /* alp1 */
+
+    /* Compute 16 (sq, alp_16) pairs into [sp..sp+63] via NEON */
+    vdup.16 q0, r1                      /* ps1 */
+    vdup.32 q14, r2                     /* alp1 */
+
+    /* Chunk 0: m = 0..7 */
+    vadd.i16 q1, q0, q8                 /* ps2[0..7] */
+    vmull.s16 q12, d2, d2
+    vmull.s16 q13, d3, d3
+    vshrn.i32 d2, q12, #15              /* sq[0..3] */
+    vshrn.i32 d3, q13, #15              /* sq[4..7] */
+
+    vld1.16 {d4, d5}, [r6]!             /* rrixiy[0..7] */
+    vshll.s16 q12, d20, #13             /* cor_y[0..3] << 13 */
+    vshll.s16 q13, d21, #13             /* cor_y[4..7] << 13 */
+    vadd.i32 q12, q12, q14
+    vadd.i32 q13, q13, q14
+    vshll.s16 q3, d4, #14
+    vadd.i32 q12, q12, q3
+    vshll.s16 q3, d5, #14
+    vadd.i32 q13, q13, q3
+    vshrn.i32 d4, q12, #16              /* alp_16[0..3] */
+    vshrn.i32 d5, q13, #16              /* alp_16[4..7] */
+
+    /* Interleave (sq, alp_16) into [sp+0..sp+31] */
+    mov     r11, sp
+    vst2.16 {d2, d4}, [r11]!
+    vst2.16 {d3, d5}, [r11]!
+
+    /* Chunk 1: m = 8..15 */
+    vadd.i16 q1, q0, q9                 /* ps2[8..15] */
+    vmull.s16 q12, d2, d2
+    vmull.s16 q13, d3, d3
+    vshrn.i32 d2, q12, #15              /* sq[8..11] */
+    vshrn.i32 d3, q13, #15              /* sq[12..15] */
+
+    vld1.16 {d4, d5}, [r6]!             /* rrixiy[8..15] */
+    vshll.s16 q12, d22, #13
+    vshll.s16 q13, d23, #13
+    vadd.i32 q12, q12, q14
+    vadd.i32 q13, q13, q14
+    vshll.s16 q3, d4, #14
+    vadd.i32 q12, q12, q3
+    vshll.s16 q3, d5, #14
+    vadd.i32 q13, q13, q3
+    vshrn.i32 d4, q12, #16              /* alp_16[8..11] */
+    vshrn.i32 d5, q13, #16              /* alp_16[12..15] */
+
+    vst2.16 {d2, d4}, [r11]!
+    vst2.16 {d3, d5}, [r11]
+
+    /* Tight 16-entry compare loop: low16=sq, high16=alp_16 */
+    mov     r11, sp
+    mov     r12, #-1                    /* pos = -1 */
+    vmov.32 r0, d31[1]                  /* y = track_y */
+    movs    lr, #16
+.Lsix_inner:
+    ldr     r1, [r11], #4               /* r1 = (alp_16 << 16) | (sq & 0xffff) */
+    smulbb  r2, r9, r1                  /* alpk * sq */
+    smulbt  r3, r8, r1                  /* sqk * alp_16 */
+    lsl     r2, r2, #1
+    sub     r2, r2, r3, lsl #1
+    cmp     r2, #0
+    ble     .Lsix_not_better
+    sxth    r8, r1                      /* sqk = sq */
+    asr     r9, r1, #16                 /* alpk = alp_16 */
+    mov     r12, r0                     /* pos = y */
+.Lsix_not_better:
+    add     r0, r0, #4
+    subs    lr, lr, #1
+    bne     .Lsix_inner
+
+    cmp     r12, #0
+    blt     .Lsix_next_x
+    ldr     r0, [sp, #112]              /* *ix = x */
+    ldr     r1, [sp, #116]              /* *iy = pos */
+    strh    r7, [r0]
+    strh    r12, [r1]
+    b       .Lsix_next_x
+
+.Lsix_skip_x:
+    add     r6, r6, #32                 /* p2 += 16 (32 bytes) */
+
+.Lsix_next_x:
+    add     r7, r7, #4
+    cmp     r7, #64
+    blt     .Lsix_outer
+
+    /* Update *ps += dn[*ix] + dn[*iy]; *alp = alpk */
+    ldr     r0, [sp, #112]
+    ldr     r1, [sp, #116]
+    ldrsh   r0, [r0]                    /* *ix */
+    ldrsh   r1, [r1]                    /* *iy */
+    ldrsh   r0, [r4, r0, lsl #1]        /* dn[*ix] */
+    ldrsh   r1, [r4, r1, lsl #1]        /* dn[*iy] */
+    vmov.32 r2, d31[0]                  /* *ps */
+    add     r0, r0, r1
+    add     r2, r2, r0
+    ldr     r3, [sp, #64]               /* ps ptr */
+    strh    r2, [r3]
+    ldr     r3, [sp, #108]              /* alp ptr */
+    strh    r9, [r3]
+    add     sp, sp, #72
+    pop     {r4-r11, pc}
+    .size search_ixiy_neon, . - search_ixiy_neon
+
+
+/* ============================================================================
+ * void Syn_filt_neon(Word16 a[], Word16 x[], Word16 y[], Word16 lg,
+ *                    Word16 mem[], Word16 update)
+ *   r0 = a, r1 = x, r2 = y, r3 = lg, [sp+0] = mem, [sp+4] = update
+ * ============================================================================ */
+    .align 2
+    .global Syn_filt_neon
+    .thumb_func
+    .type Syn_filt_neon, %function
+Syn_filt_neon:
+    push    {r4-r9, lr}
+    /* 7 regs = 28 bytes; y_buf needs (L_SUBFR16k + M16k) = (80 + 16) = 96 shorts = 192 bytes */
+    sub     sp, sp, #192
+    /* Args at sp+220 (mem), sp+224 (update) */
+
+    ldr     r4, [sp, #220]              /* r4 = mem */
+    vld1.16 {d0, d1, d2, d3}, [r4]      /* copy mem[0..15] -> y_buf[0..15] */
+    vst1.16 {d0, d1, d2, d3}, [sp]
+
+    ldrsh   r5, [r0]                    /* a0 = a[0] >> 1 */
+    asr     r5, r5, #1
+
+    /* Reverse a[1..16] into d16..d19 = [a[16], a[15], ..., a[1]] */
+    add     r6, r0, #2                  /* &a[1] */
+    vld1.16 {d0, d1, d2, d3}, [r6]      /* d0=a[1..4], d1=a[5..8], d2=a[9..12], d3=a[13..16] */
+    vrev64.16 d19, d0                   /* [a[4], a[3], a[2], a[1]] */
+    vrev64.16 d18, d1                   /* [a[8], a[7], a[6], a[5]] */
+    vrev64.16 d17, d2                   /* [a[12], a[11], a[10], a[9]] */
+    vrev64.16 d16, d3                   /* [a[16], a[15], a[14], a[13]] */
+
+    mov     r6, sp                      /* p_yy = &y_buf[0] (starts at yy[i-16]) */
+    mov     r7, r3                      /* loop count = lg */
+    mov     r8, #0x8000
+
+.Lsf_loop:
+    vld1.16 {d0, d1, d2, d3}, [r6]      /* yy[i-16..i-1] */
+    vmull.s16 q10, d0, d16
+    vmull.s16 q11, d1, d17
+    vmlal.s16 q10, d2, d18
+    vmlal.s16 q11, d3, d19
+    vadd.i32 q10, q10, q11
+    vadd.i32 d0, d20, d21
+    vpadd.i32 d0, d0, d0
+    vmov.32 r9, d0[0]                   /* dot = sum(a[1..16] * yy[i-1..i-16]) */
+
+    ldrsh   r12, [r1], #2               /* x[i] */
+    mul     lr, r5, r12                 /* a0 * x[i] */
+    sub     lr, lr, r9                  /* L_tmp = a0*x[i] - dot */
+
+    /* L_shl2(L_tmp, 4) + L_add(L_tmp, 0x8000) + extract_h */
+    qadd    lr, lr, lr
+    qadd    lr, lr, lr
+    qadd    lr, lr, lr
+    qadd    lr, lr, lr
+    qadd    lr, lr, r8
+    asr     lr, lr, #16
+
+    strh    lr, [r2], #2                /* y[i] */
+    strh    lr, [r6, #32]               /* yy[i] */
+    add     r6, r6, #2
+    subs    r7, r7, #1
+    bne     .Lsf_loop
+
+    ldr     r9, [sp, #224]              /* update */
+    cmp     r9, #0
+    beq     .Lsf_done
+    /* mem[0..15] = yy[lg-16..lg-1] = [r6] (since r6 = sp + lg*2 = &y_buf[lg]!) */
+    vld1.16 {d0, d1, d2, d3}, [r6]
+    vst1.16 {d0, d1, d2, d3}, [r4]
+
+.Lsf_done:
+    add     sp, sp, #192
+    pop     {r4-r9, pc}
+    .size Syn_filt_neon, . - Syn_filt_neon
+
+
+/* ============================================================================
+ * void Syn_filt_32_neon(Word16 a[], Word16 m, Word16 exc[], Word16 Qnew,
+ *                       Word16 sig_hi[], Word16 sig_lo[], Word16 lg)
+ *   r0 = a, r1 = m, r2 = exc, r3 = Qnew
+ *   [sp+0] = sig_hi, [sp+4] = sig_lo, [sp+8] = lg
+ * ============================================================================ */
+    .align 2
+    .global Syn_filt_32_neon
+    .thumb_func
+    .type Syn_filt_32_neon, %function
+Syn_filt_32_neon:
+    push    {r4-r9, lr}
+    ldr     r4, [sp, #28]               /* sig_hi */
+    ldr     r5, [sp, #32]               /* sig_lo */
+    ldr     r6, [sp, #36]               /* lg */
+
+    /* a0 = a[0] >> (4 + Qnew) */
+    ldrsh   r7, [r0]
+    add     r3, r3, #4
+    asr     r7, r7, r3                  /* r7 = a0 */
+
+    /* Reverse a[0..15] into d16..d19 = [a[15], a[14], ..., a[0]] */
+    vld1.16 {d0, d1, d2, d3}, [r0]
+    vrev64.16 d19, d0
+    vrev64.16 d18, d1
+    vrev64.16 d17, d2
+    vrev64.16 d16, d3
+
+    sub     r4, r4, #32                 /* p_hi = &sig_hi[-16] */
+    sub     r5, r5, #32                 /* p_lo = &sig_lo[-16] */
+
+.Lsf32_loop:
+    vld1.16 {d0, d1, d2, d3}, [r5]      /* sig_lo[i-16..i-1] */
+    vld1.16 {d4, d5, d6, d7}, [r4]      /* sig_hi[i-16..i-1] */
+
+    vmull.s16 q10, d0, d16
+    vmull.s16 q11, d1, d17
+    vmlal.s16 q10, d2, d18
+    vmlal.s16 q11, d3, d19
+
+    vmull.s16 q12, d4, d16
+    vmull.s16 q13, d5, d17
+    vmlal.s16 q12, d6, d18
+    vmlal.s16 q13, d7, d19
+
+    vadd.i32 q10, q10, q11
+    vadd.i32 d0, d20, d21
+    vpadd.i32 d0, d0, d0
+    vmov.32 r8, d0[0]                   /* dot_lo = sum(sig_lo * a) */
+
+    vadd.i32 q12, q12, q13
+    vadd.i32 d1, d24, d25
+    vpadd.i32 d1, d1, d1
+    vmov.32 r9, d1[0]                   /* dot_hi = sum(sig_hi * a) */
+
+    rsb     r8, r8, #0                  /* L_tmp = -dot_lo */
+    asr     r8, r8, #11                 /* L_tmp >>= 11 */
+    ldrsh   r12, [r2], #2               /* exc[i] */
+    mul     r12, r12, r7
+    add     r8, r8, r12, lsl #1         /* L_tmp += (exc[i] * a0) << 1 */
+    add     r8, r8, r9, lsl #1          /* L_tmp -= (-dot_hi) << 1 */
+    asr     r8, r8, #3                  /* L_tmp >>= 3 */
+
+    asr     r9, r8, #16                 /* sig_hi[i] = extract_h(L_tmp) */
+    strh    r9, [r4, #32]
+    asr     r8, r8, #4                  /* L_tmp >>= 4 */
+    sub     r8, r8, r9, lsl #13         /* sig_lo[i] = L_tmp - (sig_hi[i] << 13) */
+    strh    r8, [r5, #32]
+
+    add     r4, r4, #2
+    add     r5, r5, #2
+    subs    r6, r6, #1
+    bne     .Lsf32_loop
+
+    pop     {r4-r9, pc}
+    .size Syn_filt_32_neon, . - Syn_filt_32_neon

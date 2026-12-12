@@ -203,7 +203,16 @@ void kiss_fftr2(kiss_fftr_cfg st,const kiss_fft_scalar *timedata,kiss_fft_scalar
    freqdata[0] = tdc.r + tdc.i;
    freqdata[2*ncfft-1] = tdc.r - tdc.i;
 
-   for ( k=1;k <= ncfft/2 ; ++k )
+   k = 1;
+#if defined(SPEEX_USE_NEON) && !defined(FIXED_POINT)
+   {
+      extern int kiss_fftr2_unpack_neon(const kiss_fft_cpx *tmpbuf,
+                                        const kiss_fft_cpx *super_twiddles,
+                                        float *freqdata, int ncfft);
+      k = kiss_fftr2_unpack_neon(st->tmpbuf, st->super_twiddles, freqdata, ncfft);
+   }
+#endif
+   for ( ; k <= ncfft/2 ; ++k )
    {
       /*fpk    = st->tmpbuf[k];
       fpnk.r =   st->tmpbuf[ncfft-k].r;
@@ -273,7 +282,16 @@ void kiss_fftri2(kiss_fftr_cfg st,const kiss_fft_scalar *freqdata,kiss_fft_scala
    st->tmpbuf[0].i = freqdata[0] - freqdata[2*ncfft-1];
    /*C_FIXDIV(st->tmpbuf[0],2);*/
 
-   for (k = 1; k <= ncfft / 2; ++k) {
+   k = 1;
+#if defined(SPEEX_USE_NEON) && !defined(FIXED_POINT)
+   {
+      extern int kiss_fftri2_pack_neon(const float *freqdata,
+                                       const kiss_fft_cpx *super_twiddles,
+                                       kiss_fft_cpx *tmpbuf, int ncfft);
+      k = kiss_fftri2_pack_neon(freqdata, st->super_twiddles, st->tmpbuf, ncfft);
+   }
+#endif
+   for (; k <= ncfft / 2; ++k) {
       kiss_fft_cpx fk, fnkc, fek, fok, tmp;
       fk.r = freqdata[2*k-1];
       fk.i = freqdata[2*k];

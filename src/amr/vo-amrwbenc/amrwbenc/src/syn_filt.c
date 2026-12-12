@@ -37,6 +37,11 @@ void Syn_filt(
 		Word16 update                         /* (i)     : 0=no update, 1=update of memory.         */
 	     )
 {
+#ifdef AMR_NEON
+	extern void Syn_filt_neon(Word16 a[], Word16 x[], Word16 y[], Word16 lg, Word16 mem[], Word16 update);
+	Syn_filt_neon(a, x, y, lg, mem, update);
+	return;
+#endif
 	Word32 i, a0;
 	Word16 y_buf[L_SUBFR16k + M16k];
 	Word32 L_tmp;
@@ -94,6 +99,12 @@ void Syn_filt_32(
 		Word16 lg                             /* (i)     : size of filtering              */
 		)
 {
+#ifdef AMR_NEON
+	extern void Syn_filt_32_neon(Word16 a[], Word16 m, Word16 exc[], Word16 Qnew,
+		Word16 sig_hi[], Word16 sig_lo[], Word16 lg);
+	Syn_filt_32_neon(a, m, exc, Qnew, sig_hi, sig_lo, lg);
+	return;
+#endif
 	Word32 i,a0;
 	Word32 L_tmp, L_tmp1;
 	Word16 *p1, *p2, *p3;

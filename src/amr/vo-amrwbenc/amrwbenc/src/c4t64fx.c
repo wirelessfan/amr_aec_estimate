@@ -680,8 +680,16 @@ void ACELP_4t64_fx(
 			/*--------------------------------------------------*
 			 * Find best positions of 2 pulses.                 *
 			 *--------------------------------------------------*/
+#ifdef AMR_NEON
+			extern void search_ixiy_neon(Word16 nb_pos_ix, Word16 track_x, Word16 track_y,
+				Word16 *ps, Word16 *alp, Word16 *ix, Word16 *iy,
+				Word16 dn[], Word16 dn2[], Word16 cor_x[], Word16 cor_y[], Word16 rrixiy[][MSIZE]);
+			search_ixiy_neon(nbpos[st], ipos[j], ipos[j + 1], &ps, &alp,
+					&ix, &iy, dn, dn2, cor_x, cor_y, rrixiy);
+#else
 			search_ixiy(nbpos[st], ipos[j], ipos[j + 1], &ps, &alp,
 					&ix, &iy, dn, dn2, cor_x, cor_y, rrixiy);
+#endif
 
 			ind[j] = ix;
 			ind[j + 1] = iy;

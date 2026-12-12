@@ -419,6 +419,30 @@ void kf_work(
 
 
 
+#if defined(SPEEX_USE_NEON) && !defined(FIXED_POINT)
+       {
+          extern void kf_bfly2_neon(kiss_fft_cpx *Fout, size_t fstride, const kiss_fft_cpx *tw, int m, int N, int mm);
+          extern void kf_bfly4_neon(kiss_fft_cpx *Fout, size_t fstride, const kiss_fft_cpx *tw, int m, int N, int mm, int inverse);
+          extern void kf_bfly5_m1_neon(kiss_fft_cpx *Fout, int N, const kiss_fft_cpx *ya, const kiss_fft_cpx *yb);
+          switch (p) {
+             case 2: kf_bfly2_neon(Fout, fstride, st->twiddles, m, N, m2); break;
+             case 3: for (i=0;i<N;i++){Fout=Fout_beg+i*m2; kf_bfly3(Fout,fstride,st,m);} break;
+             case 4:
+                if ((m & 1) == 0)
+                   kf_bfly4_neon(Fout, fstride, st->twiddles, m, N, m2, st->inverse);
+                else
+                   kf_bfly4(Fout,fstride,st,m, N, m2);
+                break;
+             case 5:
+                if (m == 1 && m2 == 5)
+                   kf_bfly5_m1_neon(Fout_beg, N, &st->twiddles[fstride], &st->twiddles[fstride*2]);
+                else
+                   for (i=0;i<N;i++){Fout=Fout_beg+i*m2; kf_bfly5(Fout,fstride,st,m);}
+                break;
+             default: for (i=0;i<N;i++){Fout=Fout_beg+i*m2; kf_bfly_generic(Fout,fstride,st,m,p);} break;
+          }
+       }
+#else
        switch (p) {
           case 2: kf_bfly2(Fout,fstride,st,m, N, m2); break;
           case 3: for (i=0;i<N;i++){Fout=Fout_beg+i*m2; kf_bfly3(Fout,fstride,st,m);} break;
@@ -426,6 +450,7 @@ void kf_work(
           case 5: for (i=0;i<N;i++){Fout=Fout_beg+i*m2; kf_bfly5(Fout,fstride,st,m);} break;
           default: for (i=0;i<N;i++){Fout=Fout_beg+i*m2; kf_bfly_generic(Fout,fstride,st,m,p);} break;
     }
+#endif
 #endif
 }
 

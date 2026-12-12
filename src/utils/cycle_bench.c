@@ -23,19 +23,79 @@
 #define DEMCR_TRCENA      (1u << 24)
 #define DWT_CTRL_CYCCNT   (1u << 0)
 
-const char *cycle_bench_source_name(void) { return "DWT->CYCCNT"; }
+#define SYSTICK_CTRL      (*(volatile uint32_t *)0xE000E010u)
+#define SYSTICK_LOAD      (*(volatile uint32_t *)0xE000E014u)
+#define SYSTICK_VAL       (*(volatile uint32_t *)0xE000E018u)
+#define SYSTICK_CTRL_EN   (1u << 0)
+#define SYSTICK_CTRL_CLK  (1u << 2)
+
+static int      s_use_systick = 0;
+static uint32_t s_systick_scale = 1u;
+
+const char *cycle_bench_source_name(void) {
+    return s_use_systick ? "SysTick->VAL(scaled)" : "DWT->CYCCNT";
+}
 uint32_t    cycle_bench_target_mhz(void)  { return 384u; }
 
 uint32_t cycle_bench_read(void) {
+    if (s_use_systick) {
+        return (0x00FFFFFFu - (SYSTICK_VAL & 0x00FFFFFFu));
+    }
     return DWT_CYCCNT;
 }
 
+static uint32_t cycle_bench_elapsed(uint32_t t0, uint32_t t1) {
+    if (s_use_systick) {
+        return ((t1 - t0) & 0x00FFFFFFu) * s_systick_scale;
+    }
+    return (t1 - t0);
+}
+
 static void cycle_counter_enable(void) {
+    volatile uint32_t sink = 0u;
+    s_use_systick = 0;
+    s_systick_scale = 1u;
     COREDEBUG_DEMCR |= DEMCR_TRCENA;
     __asm__ volatile ("dsb" ::: "memory");
     DWT_CYCCNT = 0u;
     DWT_CTRL |= DWT_CTRL_CYCCNT;
     __asm__ volatile ("dsb; isb" ::: "memory");
+
+    uint32_t c0 = DWT_CYCCNT;
+    for (uint32_t i = 0; i < 64u; i++) sink += i;
+    if ((DWT_CYCCNT - c0) > 0u) {
+        (void)sink;
+        return;
+    }
+
+    /* DWT->CYCCNT unmodeled (e.g. QEMU mps2-an386): fall back to SysTick.
+     * Calibrate against a deterministic 10000-iteration 4-insn loop (40000 insns)
+     * so QEMU -icount shift=0 (25 MHz SysTick vs 1 GHz icount => scale=40)
+     * reports 1:1 instruction cycles directly. */
+    SYSTICK_CTRL = 0u;
+    SYSTICK_LOAD = 0x00FFFFFFu;
+    SYSTICK_VAL  = 0u;
+    SYSTICK_CTRL = SYSTICK_CTRL_EN | SYSTICK_CTRL_CLK;
+    __asm__ volatile ("dsb; isb" ::: "memory");
+
+    uint32_t s0 = SYSTICK_VAL & 0x00FFFFFFu;
+    __asm__ volatile (
+        "movw r0, #10000\n"
+        "1: nop\n"
+        "   nop\n"
+        "   subs r0, r0, #1\n"
+        "   bne 1b\n"
+        ::: "r0", "cc"
+    );
+    uint32_t s1 = SYSTICK_VAL & 0x00FFFFFFu;
+    uint32_t ticks = (s0 - s1) & 0x00FFFFFFu;
+    if (ticks > 0u) {
+        s_use_systick = 1;
+        /* 40000 instructions / ticks (rounded) */
+        uint32_t sc = (40000u + (ticks / 2u)) / ticks;
+        s_systick_scale = (sc > 0u) ? sc : 1u;
+    }
+    (void)sink;
 }
 
 #else /* Cortex-A7 / ARMv7-A PMU */
@@ -47,6 +107,10 @@ uint32_t cycle_bench_read(void) {
     uint32_t v;
     __asm__ volatile ("mrc p15, 0, %0, c9, c13, 0" : "=r"(v));
     return v;
+}
+
+static uint32_t cycle_bench_elapsed(uint32_t t0, uint32_t t1) {
+    return (t1 - t0);
 }
 
 static void cycle_counter_enable(void) {
@@ -68,23 +132,23 @@ int cycle_bench_init(void) {
     volatile uint32_t sink = 0u;
     cycle_counter_enable();
     uint32_t c0 = cycle_bench_read();
-    for (uint32_t i = 0; i < 64u; i++) {
+    for (uint32_t i = 0; i < 256u; i++) {
         sink += i;
     }
     (void)sink;
     uint32_t c1 = cycle_bench_read();
-    return ((c1 - c0) > 0u) ? 1 : 0;
+    return (cycle_bench_elapsed(c0, c1) > 0u) ? 1 : 0;
 }
 
 static void print_stage(const char *label, uint64_t total_cyc, uint32_t max_cyc, int n_frames_20ms) {
-    /* 1 frame = 20 ms => 50 frames/sec => MHz = avg_cyc_per_20ms * 50 / 1e6 */
+    /* 1 frame = 20 ms => 50 frames/sec => MCPS = avg_cyc_per_20ms * 50 / 1e6 */
     double avg_cyc = (n_frames_20ms > 0) ? ((double)total_cyc / (double)n_frames_20ms) : 0.0;
-    double avg_mhz = (avg_cyc * 50.0) / 1.0e6;
-    double max_mhz = ((double)max_cyc * 50.0) / 1.0e6;
-    double pct = (avg_mhz / (double)cycle_bench_target_mhz()) * 100.0;
-    printf("[bench  ] %-22s avg=%9.0f cyc/20ms (%6.2f MHz, %5.1f%% @%uMHz)  max=%9lu cyc (%6.2f MHz)\r\n",
-           label, avg_cyc, avg_mhz, pct, (unsigned)cycle_bench_target_mhz(),
-           (unsigned long)max_cyc, max_mhz);
+    double avg_mcps = (avg_cyc * 50.0) / 1.0e6;
+    double max_mcps = ((double)max_cyc * 50.0) / 1.0e6;
+    double pct = (avg_mcps / (double)cycle_bench_target_mhz()) * 100.0;
+    printf("[bench  ] %-22s avg=%9.0f cyc/20ms (%6.2f MCPS, %5.1f%% @%uMHz)  max=%9lu cyc (%6.2f MCPS)\r\n",
+           label, avg_cyc, avg_mcps, pct, (unsigned)cycle_bench_target_mhz(),
+           (unsigned long)max_cyc, max_mcps);
 }
 
 static void bench_3a_tail(int tail_ms, int n_frames_20ms, const int16_t *far20, const int16_t *mic20) {
@@ -115,7 +179,7 @@ static void bench_3a_tail(int tail_ms, int n_frames_20ms, const int16_t *far20, 
         uint32_t t0 = cycle_bench_read();
         alg_3a_process(st, far20, mic20, s_out);
         alg_3a_process(st, far20 + 160, mic20 + 160, s_out + 160);
-        uint32_t dt = cycle_bench_read() - t0;
+        uint32_t dt = cycle_bench_elapsed(t0, cycle_bench_read());
         total += (uint64_t)dt;
         if (dt > max_c) max_c = dt;
     }
@@ -167,13 +231,13 @@ void cycle_bench_run_voice(int n_frames_20ms) {
         for (int f = 0; f < n_frames_20ms; f++) {
             uint32_t t0 = cycle_bench_read();
             E_IF_encode(enc, 2 /* 12.65k */, s_far, s_bit, 0);
-            uint32_t dt = cycle_bench_read() - t0;
+            uint32_t dt = cycle_bench_elapsed(t0, cycle_bench_read());
             enc_tot += (uint64_t)dt;
             if (dt > enc_max) enc_max = dt;
 
             t0 = cycle_bench_read();
             D_IF_decode(dec, s_bit, s_dec, 0);
-            dt = cycle_bench_read() - t0;
+            dt = cycle_bench_elapsed(t0, cycle_bench_read());
             dec_tot += (uint64_t)dt;
             if (dt > dec_max) dec_max = dt;
         }
