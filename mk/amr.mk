@@ -6,6 +6,14 @@
 # symbols (Residu, Syn_filt, isp_az, etc.) never collide across codecs.
 # =============================================================================
 
+# Codec selection (supports NB-only, WB-only, or both coexisting):
+#   AMR_ENABLE_NB = 1 (default) | 0
+#   AMR_ENABLE_WB = 1 (default) | 0
+AMR_ENABLE_NB ?= 1
+AMR_ENABLE_WB ?= 1
+
+AMR_CFLAGS := -DAMR_ENABLE_NB=$(AMR_ENABLE_NB) -DAMR_ENABLE_WB=$(AMR_ENABLE_WB)
+
 OC_ROOT := $(SRC)/amr/opencore-amr
 OC_AMR  := $(OC_ROOT)/opencore/codecs_v2/audio/gsm_amr
 VO_ROOT := $(SRC)/amr/vo-amrwbenc
@@ -288,13 +296,20 @@ AMRNB_OBJS     := $(patsubst $(SRC)/%,$(BUILD)/%,$(AMRNB_SRCS:.cpp=.o))
 AMRWB_DEC_OBJS := $(patsubst $(SRC)/%,$(BUILD)/%,$(AMRWB_DEC_SRCS:.cpp=.o))
 AMRWB_ENC_OBJS := $(patsubst $(SRC)/%,$(BUILD)/%,$(AMRWB_ENC_SRCS:.c=.o))
 
-AMR_DEPS := $(AMRNB_OBJS:.o=.d) $(AMRWB_DEC_OBJS:.o=.d) $(AMRWB_ENC_OBJS:.o=.d)
-
 AMRNB_LIB_OBJ     := $(BUILD)/amr/libamrnb.o
 AMRWB_DEC_LIB_OBJ := $(BUILD)/amr/libamrwb_dec.o
 AMRWB_ENC_LIB_OBJ := $(BUILD)/amr/libamrwb_enc.o
 
-AMR_LINK_OBJS := $(AMRNB_LIB_OBJ) $(AMRWB_DEC_LIB_OBJ) $(AMRWB_ENC_LIB_OBJ)
+AMR_DEPS :=
+AMR_LINK_OBJS :=
+ifeq ($(AMR_ENABLE_NB),1)
+  AMR_DEPS      += $(AMRNB_OBJS:.o=.d)
+  AMR_LINK_OBJS += $(AMRNB_LIB_OBJ)
+endif
+ifeq ($(AMR_ENABLE_WB),1)
+  AMR_DEPS      += $(AMRWB_DEC_OBJS:.o=.d) $(AMRWB_ENC_OBJS:.o=.d)
+  AMR_LINK_OBJS += $(AMRWB_DEC_LIB_OBJ) $(AMRWB_ENC_LIB_OBJ)
+endif
 
 # Compile opencore-amrnb (.cpp as C99)
 $(AMRNB_OBJS): $(BUILD)/%.o: $(SRC)/%.cpp | toolcheck

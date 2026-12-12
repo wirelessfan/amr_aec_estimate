@@ -18,8 +18,8 @@
   - 集成 `opencore-amr`（AMR-NB 编解码 + AMR-WB 解码）与 `vo-amrwbenc`（AMR-WB 编码），纯 C99 零 C++ 运行时、符号隔离；已将 `vo-amrwbenc` 22.9 KB 查表全部加 `const` 迁入 `.rodata`（`.data = 0 B`）。
   - QEMU 8 组码率/DTX 环回冒烟通过，`make audit` 报告 0 软浮点。
 - **待补齐交付物（补齐后方可标“已完成”）**：
-  1. **3GPP TS 26.174 标准测试矢量比特精确比对**（通过 semihosting 读取标准 `.inp/.cod/.out` 矢量校验；待确认矢量来源或直接下载）。
-  2. **范围确认**：确认是否保留 AMR-NB（102 KB `.text`）或通过 Makefile 开关按需裁剪（如 `AMR_ENABLE_NB=0|1`）。
+  1. **3GPP TS 26.174 标准测试矢量比特精确比对（已入库 `test/ts26174/`，382 KB）**：`opencore-amrwb` 解码器 4 组（`T00_660/1265/2385` + `T23_1265`）100% 比特精确；`vo-amrwbenc` 编码器 `T00_1265`、`T00_2385`、`T23_1265` 100% 比特精确，`T00_660` 前 84 帧精确、第 84 帧起存在已知上游近似差异（已在 `test/ts26174/README.md` 记录）。
+  2. **NB/WB 宏开关（已完成）**：支持 `AMR_ENABLE_NB=0|1` 与 `AMR_ENABLE_WB=0|1` 二选一或共存，未启用编解码器不参与编译链接。
   3. **ARMv7 NEON 优化评估**：当前入库的 `vo-amrwbenc` 为纯 C 版（尚未引入上游 `src/asm/ARMV7/*_neon.s`），后续评估引入 NEON 汇编内核的收益与热点函数（自相关、LPC/ISP、固定码本搜索、合成滤波）。
 
 ### Phase 2：宽带 AEC（64–128 ms）与 3A 管线评估 — **进行中（模块化框架与冒烟已通，待补核心声学交付物）**

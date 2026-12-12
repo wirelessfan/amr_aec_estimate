@@ -57,7 +57,7 @@ ASM_SRCS := $(SRC)/startup.S
 OBJS := $(patsubst $(SRC)/%,$(BUILD)/%,$(C_SRCS:.c=.o) $(ASM_SRCS:.S=.o))
 DEPS := $(OBJS:.o=.d) $(AMR_DEPS) $(ALG_DEPS)
 
-CFLAGS += $(AMR_PUBLIC_INC) $(ALG_CFLAGS) -I$(SRC)/test
+CFLAGS += $(AMR_PUBLIC_INC) $(AMR_CFLAGS) $(ALG_CFLAGS) -I$(SRC)/test
 
 ELF := $(BUILD)/$(TARGET).elf
 BIN := $(BUILD)/$(TARGET).bin
@@ -148,7 +148,7 @@ clean:
 
 help:
 	@echo "targets: setup / all / run / audit / disasm / size / check / gdb / clean"
-	@echo "variables: CONFIG=release|debug  OPT=-O2|-Os|-O3  MFPU=neon|neon-vfpv4  ALG_PRESET=speexdsp|webrtc|hybrid|none  AEC_IMPL=... NS_IMPL=... AGC_IMPL=...  SPEEX_FIXED=1|0  AECM_NEON=0|1  V=1"
+	@echo "variables: CONFIG=release|debug  OPT=-O2|-Os|-O3  MFPU=neon|neon-vfpv4  AMR_ENABLE_NB=1|0 AMR_ENABLE_WB=1|0  ALG_PRESET=speexdsp|webrtc|hybrid|none  AEC_IMPL=... NS_IMPL=... AGC_IMPL=...  SPEEX_FIXED=1|0  AECM_NEON=0|1  V=1"
 
 -include $(DEPS)
 
