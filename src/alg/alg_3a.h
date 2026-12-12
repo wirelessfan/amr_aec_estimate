@@ -26,9 +26,22 @@ typedef struct alg_3a_ctx alg_3a_ctx_t;
 /* Default recommended config for 8kHz / 16kHz voice */
 void alg_3a_default_config(alg_3a_config_t *cfg, int sample_rate);
 
-/* Create / destroy 3A pipeline instance */
+/*
+ * Static memory interface (compatible with FreeRTOS static pools & commercial 3A SDKs):
+ *   1. alg_3a_get_mem_size() returns bytes needed for the 3A wrapper context (8-byte aligned).
+ *   2. alg_3a_init() initializes the context inside caller-supplied mem_buf (or heap if NULL).
+ *   3. alg_3a_deinit() releases backend resources (and frees ctx only if heap-allocated).
+ *   4. alg_3a_backend_heap_bytes() reports exact internal heap bytes allocated by the linked
+ *      open-source backend(s) during init (measured via newlib mallinfo).
+ */
+size_t        alg_3a_get_mem_size(const alg_3a_config_t *cfg);
+alg_3a_ctx_t *alg_3a_init(const alg_3a_config_t *cfg, void *mem_buf, size_t mem_bytes);
+void          alg_3a_deinit(alg_3a_ctx_t *ctx);
+size_t        alg_3a_backend_heap_bytes(const alg_3a_ctx_t *ctx);
+
+/* Convenience heap-allocated wrappers */
 alg_3a_ctx_t *alg_3a_create(const alg_3a_config_t *cfg);
-void alg_3a_destroy(alg_3a_ctx_t *ctx);
+void          alg_3a_destroy(alg_3a_ctx_t *ctx);
 
 /*
  * Process one frame (frame_ms = 10 or 20 ms).

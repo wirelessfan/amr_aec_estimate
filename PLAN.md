@@ -12,25 +12,24 @@
 
 ## 2. 分阶段开发计划与交付物清单
 
-### Phase 1：AMR-WB（及可选 AMR-NB）编解码集成与验收 — **进行中（冒烟基线已通，待补正式验收）**
-- **目录**：`src/amr/`、`mk/amr.mk`、`src/test/test_amr.c`
-- **已完成（冒烟基线）**：
-  - 集成 `opencore-amr`（AMR-NB 编解码 + AMR-WB 解码）与 `vo-amrwbenc`（AMR-WB 编码），纯 C99 零 C++ 运行时、符号隔离；已将 `vo-amrwbenc` 22.9 KB 查表全部加 `const` 迁入 `.rodata`（`.data = 0 B`）。
-  - QEMU 8 组码率/DTX 环回冒烟通过，`make audit` 报告 0 软浮点。
-- **待补齐交付物（补齐后方可标“已完成”）**：
-  1. **3GPP TS 26.174 标准测试矢量比特精确比对（已入库 `test/ts26174/`，382 KB）**：`opencore-amrwb` 解码器 4 组（`T00_660/1265/2385` + `T23_1265`）100% 比特精确；`vo-amrwbenc` 编码器 `T00_1265`、`T00_2385`、`T23_1265` 100% 比特精确，`T00_660` 前 84 帧精确、第 84 帧起存在已知上游近似差异（已在 `test/ts26174/README.md` 记录）。
-  2. **NB/WB 宏开关（已完成）**：支持 `AMR_ENABLE_NB=0|1` 与 `AMR_ENABLE_WB=0|1` 二选一或共存，未启用编解码器不参与编译链接。
-  3. **ARMv7 NEON 优化评估**：当前入库的 `vo-amrwbenc` 为纯 C 版（尚未引入上游 `src/asm/ARMV7/*_neon.s`），后续评估引入 NEON 汇编内核的收益与热点函数（自相关、LPC/ISP、固定码本搜索、合成滤波）。
+### Phase 1：AMR-WB（及可选 AMR-NB）编解码集成与验收 — **核心交付已完成（NEON 汇编评估留作可选优化）**
+- **目录**：`src/amr/`、`mk/amr.mk`、`src/test/test_amr.c`、`test/ts26174/`
+- **已完成交付物**：
+  1. **纯 C99 编解码集成与 `.data` 优化**：集成 `opencore-amr`（AMR-NB 编解码 + AMR-WB 解码）与 `vo-amrwbenc`（AMR-WB 编码），零 C++ 运行时、符号隔离；已将 `vo-amrwbenc` 22.9 KB 查表全部加 `const` 迁入 `.rodata`（`libamrwb_enc.o .data = 0 B`）。
+  2. **3GPP TS 26.174 标准测试矢量比特精确比对**：官方测试矢量精简集已入库 `test/ts26174/`（382 KB）。`opencore-amrwb` 解码器 4 组（`T00_660/1265/2385` + `T23_1265`）**100% 比特精确**；`vo-amrwbenc` 编码器 `T00_1265`、`T00_2385`、`T23_1265` **100% 比特精确**，`T00_660` 前 84 帧精确、第 84 帧起存在已知上游近似差异（详见 `test/ts26174/README.md`）。
+  3. **NB/WB 宏开关**：支持 `AMR_ENABLE_NB=0|1` 与 `AMR_ENABLE_WB=0|1` 二选一或共存，未启用编解码器不参与编译链接（WB-only `.text = 153.6 KB`，NB-only `.text = 128.0 KB`）。
+- **可选后续优化**：
+  - **ARMv7 NEON 汇编评估**：当前入库的 `vo-amrwbenc` 为纯 C 版，待 Phase 4 真板测出纯 C MHz 消耗后，按需评估引入上游 `src/asm/ARMV7/*_neon.s` 的收益。
 
-### Phase 2：宽带 AEC（64–128 ms）与 3A 管线评估 — **进行中（模块化框架与冒烟已通，待补核心声学交付物）**
-- **目录**：`src/alg/`、`mk/alg.mk`、`src/test/test_alg.c`
-- **已完成（Phase 2A 框架与冒烟）**：
-  - 按目录部署 `speexdsp`、`webrtc_aecm`（含 `AECM_NEON=1`）、`webrtc_ns`、`webrtc_agc`，通过 `mk/alg.mk` 选择链接（`-O2` 实测数据与 `MFPU=neon` vs `neon-vfpv4` 见 `src/alg/README.md`）。
-- **待补齐交付物（补齐后方可标“已完成”）**：
-  1. **静态内存接口（无 `malloc` 适配）**：补齐 `get_mem_size / init / process` 静态内存分配接口，便于 FreeRTOS 静态内存池管理并兼容后续商用 3A 静态库（如 Alango / ForteMedia / 国内 3GPP 认证库）。
-  2. **完整回声回归测试集**：在 QEMU 上补齐 **双讲（Double-Talk）、延时漂移、轻微非线性削波** 确定性合成矢量测试，并输出 **64 ms vs 128 ms 尾长** 的内存（堆/栈峰值）、ERLE 与残余回声量化对比。
-  3. **3GPP TS 26.132 差距清单**：结合上述测试结果，明确开源方案与运营商暗室指标（TCLw、P.502 双讲、BGN 背景噪声、SLR/RLR 频响掩膜）的差距清单与商用库替换边界。
-  4. **Phase 2B 高阶候选评估**：视免提双讲与非稳态噪声缺口，评估是否引入 WebRTC AEC3（C++17）与 RNNoise-16k。
+### Phase 2：宽带 AEC（64–128 ms）与 3A 管线评估 — **核心交付已完成（高阶候选 AEC3/RNNoise 按暗室需求触发）**
+- **目录**：`src/alg/`、`mk/alg.mk`、`src/test/test_alg.c`、`src/alg/README.md`
+- **已完成交付物**：
+  1. **按目录选择链接框架**：部署 `speexdsp`（float/fixed）、`webrtc_aecm`（含 `AECM_NEON=1`）、`webrtc_ns`、`webrtc_agc`，通过 `mk/alg.mk` 自由组合，支持 `MFPU=neon` vs `neon-vfpv4` 对比；定点 Speex 无 AGC 时构建期直接报错防呆。
+  2. **静态内存接口与堆占用审计**：`alg_3a.h/.c` 实现 `alg_3a_get_mem_size / alg_3a_init / alg_3a_deinit / alg_3a_backend_heap_bytes`（静态句柄 712 B，16 kHz 全链路后端堆：64 ms 54.8–83.5 KB，128 ms 70.2–106.5 KB），便于 FreeRTOS 静态池管理及兼容商用 3A 静态库。
+  3. **完整回声回归测试集**：在 QEMU 上完成 **64 ms vs 128 ms 尾长（含 80 ms 晚期反射）、双讲（Double-Talk 近端保留率与相关性）、`+4 ms` 延时漂移突变、非线性软削波** 确定性回归测试，实测数据已汇总至 `src/alg/README.md`。
+  4. **3GPP TS 26.132 差距清单与商用替换边界**：已在 `src/alg/README.md` 第 4 节形成逐项差距表（TCLw、P.502 双讲、非线性失真、SLR/RLR 频响掩膜、BGN）与商用 3A 替换边界建议。
+- **按需触发项（Phase 2B）**：
+  - 若真机暗室预认证发现开源 MDF+RES 无法满足免提 TCLw/双讲要求且不采用商用库，再评估引入 **WebRTC AEC3**（C++17）与 **RNNoise-16k**。
 
 ### Phase 3：单线程 FPU/NEON 隔离与 `freertos_bw` 集成设计 — **待开展**
 - **内容**：

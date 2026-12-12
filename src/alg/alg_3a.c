@@ -1,5 +1,6 @@
 #include "alg_3a.h"
 
+#include <malloc.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -10,6 +11,8 @@ struct alg_3a_ctx {
     alg_3a_config_t cfg;
     int sub_samples;    /* 10 ms sub-frame size: 80 (8kHz) or 160 (16kHz) */
     int num_subframes;  /* 1 (10 ms) or 2 (20 ms) */
+    int owns_self;      /* 1 if heap-allocated via calloc, 0 if caller static buffer */
+    size_t backend_heap_bytes;
     void *aec;
     void *ns;
     void *agc;
@@ -17,7 +20,7 @@ struct alg_3a_ctx {
     int16_t tmp_b[ALG_MAX_10MS_SAMPLES];
 };
 
-/* ---- Weak/default null stubs when a module is set to "none" ---- */
+/* ---- Default null stubs when a module is set to "none" ---- */
 #ifndef ALG_HAS_AEC
 void *alg_aec_create(const alg_3a_config_t *cfg) { (void)cfg; return NULL; }
 void  alg_aec_destroy(void *st) { (void)st; }
@@ -71,18 +74,36 @@ void alg_3a_default_config(alg_3a_config_t *cfg, int sample_rate) {
     cfg->agc_gain_db     = 15;  /* +15 dB max compression gain */
 }
 
-alg_3a_ctx_t *alg_3a_create(const alg_3a_config_t *cfg) {
+size_t alg_3a_get_mem_size(const alg_3a_config_t *cfg) {
+    (void)cfg;
+    return (sizeof(struct alg_3a_ctx) + 7u) & ~(size_t)7u;
+}
+
+alg_3a_ctx_t *alg_3a_init(const alg_3a_config_t *cfg, void *mem_buf, size_t mem_bytes) {
     if (!cfg) return NULL;
     if (cfg->sample_rate != 8000 && cfg->sample_rate != 16000) return NULL;
     if (cfg->frame_ms != 10 && cfg->frame_ms != 20) return NULL;
 
-    alg_3a_ctx_t *ctx = (alg_3a_ctx_t *)calloc(1, sizeof(*ctx));
-    if (!ctx) return NULL;
+    size_t need = alg_3a_get_mem_size(cfg);
+    alg_3a_ctx_t *ctx = NULL;
+    int owns_self = 0;
+
+    if (mem_buf != NULL) {
+        if (mem_bytes < need) return NULL;
+        ctx = (alg_3a_ctx_t *)mem_buf;
+        memset(ctx, 0, need);
+    } else {
+        ctx = (alg_3a_ctx_t *)calloc(1, need);
+        if (!ctx) return NULL;
+        owns_self = 1;
+    }
 
     ctx->cfg = *cfg;
     ctx->sub_samples = cfg->sample_rate / 100;
     ctx->num_subframes = cfg->frame_ms / 10;
+    ctx->owns_self = owns_self;
 
+    struct mallinfo mi_before = mallinfo();
     void *aec_native = NULL;
     if (cfg->enable_aec) {
         ctx->aec = alg_aec_create(cfg);
@@ -94,15 +115,36 @@ alg_3a_ctx_t *alg_3a_create(const alg_3a_config_t *cfg) {
     if (cfg->enable_agc) {
         ctx->agc = alg_agc_create(cfg, ctx->ns);
     }
+    struct mallinfo mi_after = mallinfo();
+    if (mi_after.uordblks >= mi_before.uordblks) {
+        ctx->backend_heap_bytes = (size_t)(mi_after.uordblks - mi_before.uordblks);
+    }
     return ctx;
 }
 
-void alg_3a_destroy(alg_3a_ctx_t *ctx) {
+void alg_3a_deinit(alg_3a_ctx_t *ctx) {
     if (!ctx) return;
     if (ctx->agc) alg_agc_destroy(ctx->agc);
     if (ctx->ns)  alg_ns_destroy(ctx->ns);
     if (ctx->aec) alg_aec_destroy(ctx->aec);
-    free(ctx);
+    ctx->agc = NULL;
+    ctx->ns  = NULL;
+    ctx->aec = NULL;
+    if (ctx->owns_self) {
+        free(ctx);
+    }
+}
+
+size_t alg_3a_backend_heap_bytes(const alg_3a_ctx_t *ctx) {
+    return ctx ? ctx->backend_heap_bytes : 0u;
+}
+
+alg_3a_ctx_t *alg_3a_create(const alg_3a_config_t *cfg) {
+    return alg_3a_init(cfg, NULL, 0);
+}
+
+void alg_3a_destroy(alg_3a_ctx_t *ctx) {
+    alg_3a_deinit(ctx);
 }
 
 int alg_3a_process(alg_3a_ctx_t *ctx,

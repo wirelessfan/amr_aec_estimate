@@ -92,8 +92,10 @@ void *alg_ns_create(const alg_3a_config_t *cfg, void *aec_native_handle) {
     speex_preprocess_ctl(ctx->prep, SPEEX_PREPROCESS_SET_DENOISE, &denoise);
     speex_preprocess_ctl(ctx->prep, SPEEX_PREPROCESS_SET_NOISE_SUPPRESS, &noise_suppress);
 
+#ifndef FIXED_POINT
     int agc_off = 0;
     speex_preprocess_ctl(ctx->prep, SPEEX_PREPROCESS_SET_AGC, &agc_off);
+#endif
 
 #ifdef ALG_SPEEX_AEC
     if (aec_native_handle) {
