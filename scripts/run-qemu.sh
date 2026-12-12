@@ -15,6 +15,8 @@
 # 不保证把退出码透传给 QEMU 进程，所以这里以 guest 打印的那一行为准。
 set -u
 
+cd "$(dirname "$0")/.."
+
 if [ $# -lt 1 ]; then
     echo "用法：run-qemu.sh <elf> [额外的 qemu 参数...]" >&2
     exit 2
