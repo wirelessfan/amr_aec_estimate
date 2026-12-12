@@ -51,13 +51,31 @@ Windows 上的 `make`：用 `mingw32-make`（freertos_bw 的工具链目录里�
 | `OPT` | `-O2` | 优化级别，例如 `make OPT=-Os` |
 | `MFPU` | `neon` | `neon` 与产品固件一致（不生成 `vfma`）；`neon-vfpv4` 是 A7 的真实 FPU，会用上 `vfma` |
 | `CFLAGS_EXTRA` | 空 | 追加编译参数 |
+| `FREERTOS_ENABLE` | `0` | `1` 起 FreeRTOS 调度器，测试在任务里跑，见下面的 FreeRTOS 一节 |
+| `DEVICE` | `qemu_virt` | 板子：`qemu_virt`（QEMU virt）或 `u560`（产品芯片，待适配）；代码里用宏 `DEVICE_QEMU_VIRT` / `DEVICE_U560` 区分 |
 | `TOOLCHAIN_ROOT` | `tools/gcc-arm-none-eabi` | 指向别的工具链；目录里没有 gcc 就退回 PATH |
 | `QEMU_SYSTEM_ARM` | `tools/qemu/bin/qemu-system-arm` | 指向别的 QEMU，比如自己编译的版本 |
 | `QEMU_TIMEOUT` | `20` | guest 多久没退出算失败（秒） |
 | `V=1` | `0` | 打印完整命令 |
 
-改了 `MFPU`、`OPT`、`CFLAGS_EXTRA` 或模块开关再 `make`，会自动整体重编（`build/<CONFIG>/.flags`
-记着上次用的参数），不用先 `make clean`。
+改了 `MFPU`、`OPT`、`CFLAGS_EXTRA`、`FREERTOS_ENABLE`、`DEVICE` 或模块开关再 `make`，会自动整体重编
+（`build/<CONFIG>/.flags` 记着上次用的参数），不用先 `make clean`。
+
+## FreeRTOS
+
+内核和 GCC/ARM_CA7 端口来自 freertos_bw（产品固件用的同一份，V10.3.1），默认不编：
+
+```sh
+make FREERTOS_ENABLE=1 check
+```
+
+原有的测试原样搬到 FreeRTOS 的 app 任务里跑（任务用 SYS 模式），之后再跑几项自检：tick、
+队列往返、同优先级任务的时间片轮转、任务切换时浮点上下文有没有保存好。细节、和产品配置的
+差别、用浮点的规矩（**用浮点的任务必须先调 `vPortTaskUsesFPU()`**）见 [src/freertos/README.md](src/freertos/README.md)。
+
+板子由 `DEVICE` 选（`mk/device.mk`）。`qemu_virt` 是 QEMU 的 GICv2 模型，`u560` 是产品的 GIC-400，
+两者地址和优先级位数不同，已经在 `FreeRTOSConfig.h`、`bsp_gic.c` 里用宏分开；U560 的启动代码、
+链接脚本、串口还没移过来，`make DEVICE=u560` 会报错说明缺什么。
 
 ## 运行输出
 
@@ -80,8 +98,9 @@ EXITCODE=0
 
 ```
 Makefile            构建入口
-mk/                 工具链查找与 Cortex-A7 编译参数、QEMU 运行参数
+mk/                 工具链查找与 Cortex-A7 编译参数、QEMU 运行参数、板子（device.mk）、FreeRTOS 开关（freertos.mk）
 src/                startup.S 启动代码、main.c、串口、semihosting、newlib 系统调用重定向
+src/freertos/       FreeRTOS 内核（kernel/，来自 freertos_bw）、配置、GIC 驱动、tick/钩子、FreeRTOS 下的入口
 ld/                 链接脚本（QEMU virt，RAM @ 0x40000000）
 scripts/            setup-tools.sh、run-qemu.sh、audit-disasm.py、elf-deps.py、pack-tools.py
 packages/           随仓库提交的 Linux 最小工具包
@@ -94,8 +113,8 @@ tools/              make setup 安装出来的工具链和 QEMU（不入库）
   `%f`，工程里已经链接了 `_printf_float`。
 - 读文件用标准 stdio（`fopen` / `fread`），经 semihosting 直接读宿主机文件，路径相对仓库根目录。
   以后喂测试矢量走这条路。调试文件读写：`make run CFLAGS_EXTRA=-DSEMIHOST_DEBUG`。
-- 堆：`malloc` 可用，范围是 `_end` 到栈底（RAM 顶部 64 KB 是栈）。要更多内存改链接脚本里的
-  `LENGTH` 和 `QEMU_MEMORY`。
+- 堆：`malloc` 可用，范围是 `_end` 到 `_heap_end`（RAM 顶部 64 KB 是 SVC 栈，栈底下还有 IRQ/FIQ/ABT/UND
+  各一个栈）。要更多内存改链接脚本里的 `LENGTH` 和 `QEMU_MEMORY`。
 - 程序结束用 `return code` 或 `exit(code)`：0 表示通过。不要死循环，否则要等 `QEMU_TIMEOUT`。
 - 出异常会打印 `!!! exception: <类型>, LR=..., SPSR=..., FAR=...` 然后以退出码 2 结束。
 - QEMU 的 semihosting 在 A-profile 上只认 `svc`（Thumb 下是 `svc 0xab`），`bkpt 0xab` 只对
@@ -145,7 +164,7 @@ Linux 的包。打包会校验内容总字节数、关键文件哈希、链接�
 | --- | --- |
 | Windows + Git Bash（`mingw32-make`），裁剪后的 Windows 包 | `make check`、`make MFPU=neon-vfpv4 check` 通过 |
 | Ubuntu 22.04 x86_64（glibc 2.35），仓库自带的 Linux 包 | `make setup` 后 `make check`、`make MFPU=neon-vfpv4 check` 通过 |
-| Debian 12（Gemini 沙箱，glibc 2.36） | 单 multilib 的旧包 `make check` 实测通过（Gemini 报告）；带 `neon-vfpv4` multilib 的当前包待重跑 |
+| Debian 12（Gemini 沙箱，glibc 2.36） | 当前包 `make check`、`make MFPU=neon-vfpv4 check` 通过（Gemini 报告） |
 
 QEMU 包里自带的 `libresolv-2.28.so` 依赖 glibc 的内部接口（`GLIBC_PRIVATE`），这是换 glibc
 版本时唯一的风险点，在 Ubuntu 22.04 和 Debian 12 上实跑都没有问题。

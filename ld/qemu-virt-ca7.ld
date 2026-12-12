@@ -81,9 +81,29 @@ SECTIONS
     _end = .;
     PROVIDE(end = .);
 
-    /* 栈放在 RAM 顶部，_end 到 _stack_bottom 之间整个给 _sbrk 当堆 */
+    /* SVC 栈放在 RAM 顶部，main 和中断处理共用 */
     _stack_top = ORIGIN(RAM) + LENGTH(RAM);
     _stack_bottom = _stack_top - STACK_SIZE;
 
-    ASSERT(_end <= _stack_bottom, "RAM 溢出：.data/.bss 顶到了栈底")
+    /* 其它特权模式的栈，依次排在 SVC 栈底下。IRQ 栈是 FreeRTOS 的 IRQ 入口要用的
+     * （FREERTOS_ENABLE=1），FIQ / ABT / UND 备用。 */
+    IRQ_STACK_SIZE = 4K;
+    FIQ_STACK_SIZE = 1K;
+    ABT_STACK_SIZE = 1K;
+    UND_STACK_SIZE = 1K;
+
+    _irq_stack_top = _stack_bottom;
+    _irq_stack_bottom = _irq_stack_top - IRQ_STACK_SIZE;
+    _fiq_stack_top = _irq_stack_bottom;
+    _fiq_stack_bottom = _fiq_stack_top - FIQ_STACK_SIZE;
+    _abt_stack_top = _fiq_stack_bottom;
+    _abt_stack_bottom = _abt_stack_top - ABT_STACK_SIZE;
+    _und_stack_top = _abt_stack_bottom;
+    _und_stack_bottom = _und_stack_top - UND_STACK_SIZE;
+
+    /* _end 到 _heap_end 之间整个给 _sbrk（newlib 的 malloc）当堆。
+     * FreeRTOS 的堆（pvPortMalloc）是另一块静态数组，在 .bss 里。 */
+    _heap_end = _und_stack_bottom;
+
+    ASSERT(_end <= _heap_end, "RAM 溢出：.data/.bss 顶到了栈底")
 }
