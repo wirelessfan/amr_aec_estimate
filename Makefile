@@ -19,6 +19,9 @@
 #   MFPU              neon（默认，与 freertos_bw 一致）| neon-vfpv4（A7 的真实 FPU，会生成 vfma）
 #   CONFIG            release（-O2，默认）| debug（-Og）
 #   OPT               覆盖优化级别，例如 make OPT=-Os
+#   DEVICE            qemu_virt（默认，QEMU virt 机）| u560（产品芯片，待适配），见 mk/device.mk
+#                      代码里用宏 DEVICE_QEMU_VIRT / DEVICE_U560 区分
+#   FREERTOS_ENABLE   0（默认，裸机）| 1（起 FreeRTOS 调度器，测试在任务里跑，见 mk/freertos.mk）
 #                      改了 MFPU / OPT / 模块开关再 make 会自动整体重编，不用先 make clean（见 mk/toolchain.mk）
 #   V=1               打印完整命令
 # =============================================================================
@@ -29,15 +32,17 @@ TARGET ?= amr_aec
 TOP := $(patsubst %/,%,$(dir $(abspath $(lastword $(MAKEFILE_LIST)))))
 BUILD := $(TOP)/build/$(CONFIG)
 SRC := $(TOP)/src
-LDSCRIPT := $(TOP)/ld/qemu-virt-ca7.ld
 
 EXE :=
 ifeq ($(OS),Windows_NT)
   EXE := .exe
 endif
 
-# local.mk 是本机覆盖（不入库），先读，后面 ?= 的变量以它为准
+# local.mk 是本机覆盖（不入库），先读，后面 ?= 的变量以它为准。
+# 板子（DEVICE）和 FREERTOS_ENABLE 的默认值要在 local.mk 之后才定，所以这两个 .mk 也放在这里。
 -include $(TOP)/local.mk
+include $(TOP)/mk/device.mk
+include $(TOP)/mk/freertos.mk
 include $(TOP)/mk/toolchain.mk
 include $(TOP)/mk/qemu.mk
 
@@ -51,8 +56,9 @@ PYTHON ?= $(shell for p in python3 python py; do if $$p -c 'import sys; sys.exit
 
 # src/ 顶层和一级子目录（alg/ amr/ utils/ test/ ...）下的 .c 都会编进来。
 # 对象文件保留 src/ 之后的相对路径，不同子目录下的同名 .c 不会冲突。
-C_SRCS := $(wildcard $(SRC)/*.c) $(wildcard $(SRC)/*/*.c)
-ASM_SRCS := $(SRC)/startup.S
+# src/freertos/ 例外：FREERTOS_ENABLE=1 时才编，源文件清单在 mk/freertos.mk。
+C_SRCS := $(filter-out $(SRC)/freertos/%,$(wildcard $(SRC)/*.c) $(wildcard $(SRC)/*/*.c)) $(FREERTOS_C_SRCS)
+ASM_SRCS := $(STARTUP_ASM) $(FREERTOS_S_SRCS)
 OBJS := $(patsubst $(SRC)/%,$(BUILD)/%,$(C_SRCS:.c=.o) $(ASM_SRCS:.S=.o))
 DEPS := $(OBJS:.o=.d)
 

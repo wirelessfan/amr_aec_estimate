@@ -157,7 +157,9 @@ void exception_handler(unsigned kind, unsigned lr, unsigned spsr)
     exit(2);
 }
 
-int main(void)
+/* 全部自检和算法测试。裸机时由 main 调用；FREERTOS_ENABLE=1 时在 FreeRTOS 的任务里
+ * 调用（src/freertos/freertos_app.c），任务用 SYS 模式。 */
+int app_run_tests(void)
 {
     static float s_a[DOT_LEN];
     static float s_b[DOT_LEN];
@@ -185,7 +187,8 @@ int main(void)
     /* MRS 读 CPSR 时 T 位恒为 0（架构规定执行状态位不可读），Thumb/ARM 以 __thumb__ 为准 */
     printf("[amr_aec] cpu     : MIDR=0x%08x r%dp%d, CPSR=0x%08x (%s)\r\n",
            (unsigned int)midr, (int)((midr >> 20) & 0xfu), (int)((midr >> 4) & 0xfu), (unsigned int)cpsr,
-           ((cpsr & 0x1fu) == 0x13u) ? "SVC mode" : "other mode");
+           ((cpsr & 0x1fu) == 0x13u) ? "SVC mode" :
+           ((cpsr & 0x1fu) == 0x1fu) ? "SYS mode (FreeRTOS task)" : "other mode");
     printf("[amr_aec] build   : gcc %s, thumb=%d neon=%d fma=%d\r\n",
            __VERSION__, IS_THUMB, IS_NEON, HAS_FMA);
 
@@ -226,3 +229,18 @@ int main(void)
 
     return rc;
 }
+
+/* FREERTOS_ENABLE=1：起调度器，测试在任务里跑，不返回。否则照旧在 SVC 模式下直接跑 */
+#if FREERTOS_ENABLE
+int freertos_run(void);
+
+int main(void)
+{
+    return freertos_run();
+}
+#else
+int main(void)
+{
+    return app_run_tests();
+}
+#endif

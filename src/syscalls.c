@@ -4,7 +4,7 @@ File name   : syscalls.c
 Description : newlib 系统调用重定向。
               - 标准输出/错误：PL011 串口
               - 文件：ARM semihosting，直接读写宿主机文件（用来喂测试矢量）
-              - 堆：_sbrk，范围 [end, _stack_bottom)
+              - 堆：_sbrk，范围 [end, _heap_end)
 History:
 ***************************************************************************/
 
@@ -311,9 +311,9 @@ int _isatty(int fd)
     return (fd < HOST_FD_BASE) ? 1 : 0;
 }
 
-/* 堆：链接脚本里 end 到 _stack_bottom 之间 */
+/* 堆：链接脚本里 end 到 _heap_end 之间（各模式栈的底下） */
 extern char end[];
-extern char _stack_bottom[];
+extern char _heap_end[];
 
 void *_sbrk(ptrdiff_t incr)
 {
@@ -327,7 +327,7 @@ void *_sbrk(ptrdiff_t incr)
     }
     prev = s_heap;
     next = (char *)(((uintptr_t)s_heap + (uintptr_t)incr + 7u) & ~(uintptr_t)7u);
-    if ((next < end) || (next > _stack_bottom))
+    if ((next < end) || (next > _heap_end))
     {
         errno = ENOMEM;
         return (void *)-1;

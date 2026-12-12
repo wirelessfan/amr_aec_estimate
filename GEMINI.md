@@ -40,7 +40,19 @@ make setup && make check
   `__aeabi_l2d`（ARMv7 没有 64 位整数转 double 的指令，硬浮点下也要调），libgcc 把它和软浮点
   后备例程放在同一个目标文件里，于是一起进了镜像，但没有代码调用它们。`sinf` / `cosf` / `sqrtf`
   照常用，不要为了这条提示去改算法代码。
-- 改 `MFPU`、`OPT`、`CFLAGS_EXTRA` 或模块开关后再 `make` 会自动整体重编，不用先 `make clean`。
+- 改 `MFPU`、`OPT`、`CFLAGS_EXTRA`、`FREERTOS_ENABLE`、`DEVICE` 或模块开关后再 `make` 会自动整体重编，不用先 `make clean`。
+
+## FreeRTOS 和板子
+
+- `make FREERTOS_ENABLE=1 check`：起 FreeRTOS 调度器（freertos_bw 的同一份内核和 GCC/ARM_CA7 端口），
+  `main.c` 里的测试改名成了 `app_run_tests()`，原样在 app 任务里跑（SYS 模式），之后还有几项自检。
+  默认 `FREERTOS_ENABLE=0`，不编 FreeRTOS。
+- **用浮点的任务第一件事是调 `vPortTaskUsesFPU()`**（端口是 `configUSE_TASK_FPU_SUPPORT 1`），
+  否则任务切换后这个任务自己的浮点寄存器会变。中断服务程序里不要用浮点。
+- 板子：`make DEVICE=qemu_virt`（默认）或 `u560`，代码里用 `#if DEVICE_QEMU_VIRT` / `#elif DEVICE_U560`。
+  U560 的 FreeRTOS/GIC 配置已经按产品写好，但启动代码、链接脚本、串口还没移过来，`DEVICE=u560` 会报错。
+- QEMU 的定时器中断有抖动（Windows 上一个 tick 可能有 2–4 ms），不要按毫秒做时间上的断言，按 tick 数做。
+- 细节看 `src/freertos/README.md`。
 - 想确认 NEON 是否生效，看 `make audit` 的 NEON 列（按函数统计向量指令数）。
 - 程序结束用 `return code` / `exit(code)`，0 表示通过。不要死循环。
 - 读宿主机上的文件（测试矢量等）用标准 stdio，经 semihosting，路径相对仓库根目录。

@@ -19,9 +19,14 @@ import re
 import subprocess
 import sys
 
-# 允许是 ARM 状态的函数：启动代码和异常向量手写在 .arm 里，其余都应该是 Thumb
+# 允许是 ARM 状态的函数：启动代码和异常向量手写在 .arm 里，其余都应该是 Thumb。
+# FreeRTOS_* / vPortRestore* 是 FreeRTOS 的 GCC/ARM_CA7 端口（FREERTOS_ENABLE=1 时才有），
+# 也是手写 ARM 汇编；后两个是它 FreeRTOS_IRQ_Handler 里的两个标号（这段汇编没写 .size，
+# nm 把它们单独列成了符号）。
 DEFAULT_ALLOW_ARM = {"_start", "vectors", "vector_undef", "vector_swi", "vector_pabt",
-                     "vector_dabt", "vector_reserved", "vector_irq", "vector_fiq"}
+                     "vector_dabt", "vector_reserved", "vector_irq", "vector_fiq",
+                     "FreeRTOS_SWI_Handler", "FreeRTOS_IRQ_Handler", "vPortRestoreTaskContext",
+                     "exit_without_switch", "switch_before_exit"}
 
 # 链接器自动生成的状态切换桩 / 长跳转桩
 VENEER = re.compile(r"veneer|_from_(arm|thumb)$|^(__stubs|\$__ARM.*)$")

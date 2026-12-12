@@ -33,10 +33,15 @@ ARCH_FLAGS := -mthumb -mcpu=cortex-a7 -mtune=cortex-a7 -mfpu=$(MFPU) -mfloat-abi
 OPT ?= $(if $(filter debug,$(CONFIG)),-Og,-O2)
 # 下面几个用 := 而不是 ?=：环境里带了别的 CFLAGS/LDFLAGS（比如 conda 的 x86 参数）时不能被带偏。
 # 要加参数用 CFLAGS_EXTRA，要整体替换用命令行 make CFLAGS=...
-CFLAGS_COMMON := $(ARCH_FLAGS) -std=$(CSTD) -g -Wall -Wno-unused-function \
+# 板子和 FreeRTOS 的开关做成宏，C 和汇编都拿得到（定义见 mk/device.mk、mk/freertos.mk）：
+#   DEVICE_QEMU_VIRT / DEVICE_U560  其中一个是 1
+#   FREERTOS_ENABLE                 0 或 1
+CFLAGS_COMMON := $(ARCH_FLAGS) $(DEVICE_CFLAGS) -DFREERTOS_ENABLE=$(FREERTOS_ENABLE) \
+                 -std=$(CSTD) -g -Wall -Wno-unused-function \
                  -ffunction-sections -fdata-sections -MMD -MP
 CFLAGS := $(CFLAGS_COMMON) $(OPT) $(CFLAGS_EXTRA)
-ASFLAGS := -mcpu=cortex-a7 -mfpu=$(MFPU) -g -x assembler-with-cpp -MMD -MP
+ASFLAGS := -mcpu=cortex-a7 -mfpu=$(MFPU) -g -x assembler-with-cpp -MMD -MP \
+           $(DEVICE_CFLAGS) -DFREERTOS_ENABLE=$(FREERTOS_ENABLE)
 LDFLAGS := -nostartfiles -T $(LDSCRIPT) -Wl,-Map,$(BUILD)/$(TARGET).map -Wl,--gc-sections -Wl,--print-memory-usage
 
 # newlib：nano 版 libc（产品固件同款）。nano 的 printf 默认不支持 %f，
@@ -49,13 +54,15 @@ LIBS := $(SPECS) -lm $(if $(filter-out 0,$(PRINTF_FLOAT)),-u _printf_float,)
 # 编译参数变了就整体重编。影响代码生成的变量做成一个指纹，存在 build/<CONFIG>/.flags 里；
 # 指纹和上次不一样时，先把该配置目录下的产物清掉，避免新旧参数编出来的目标文件混在一个
 # 镜像里（比如先 make，再不 clean 直接 make MFPU=neon-vfpv4：旧的 .o 不会重编，看起来
-# 换了参数，其实镜像里还是旧代码）。新加影响代码生成的开关时要在这里登记：指纹只包含下面
-# 列出的变量（用 = 延后展开，所以变量在后面的模块 .mk 里才定义也没关系）。
-# 比对在 Makefile 末尾、make 解析阶段执行：放在目标的 order-only 前置里不行，
-# make 进入目标时已经缓存了 .o 的时间戳。
+# 换了参数，其实镜像里还是旧代码）。BUILD_FLAGS 用 = 延后展开，后面才定义的变量
+# （比如各模块 .mk 里的开关）也会算进指纹。比对在 Makefile 末尾、make 解析阶段执行：
+# 放在目标的 order-only 前置里不行，make 进入目标时已经缓存了 .o 的时间戳。
 BUILD_FLAGS = $(ARCH_FLAGS) $(OPT) $(CFLAGS_EXTRA) $(CSTD) $(PRINTF_FLOAT) $(ALG_PRESET) \
-              $(AEC_IMPL) $(NS_IMPL) $(AGC_IMPL) $(AECM_NEON) $(SPEEX_FIXED) $(AMR_ENABLE_NB)
+              $(AEC_IMPL) $(NS_IMPL) $(AGC_IMPL) $(AECM_NEON) $(SPEEX_FIXED) $(AMR_ENABLE_NB) $(AMR_ENABLE_WB)
 BUILD_STAMP := $(BUILD)/.flags
 # 指纹作为命令行参数传给 scripts/sync-flags.sh（$(shell) 里拿不到 make 导出的变量）。
 # 去掉引号字符：引号会破坏传给 shell 的命令行。
 BUILD_STAMP_ARG = $(subst ',,$(subst ",,$(BUILD_FLAGS)))
+
+# 板子（mk/device.mk）和 FREERTOS_ENABLE（mk/freertos.mk）也进指纹：换了就整个重编。
+BUILD_FLAGS += $(FREERTOS_ENABLE) $(DEVICE)
