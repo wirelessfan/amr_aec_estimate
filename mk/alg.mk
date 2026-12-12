@@ -53,7 +53,16 @@ ifneq ($(AGC_IMPL),none)
 endif
 
 # 第三方 3A 源码通用编译选项：纯 C99、裸机 MMU 关状态防非对齐访问异常、抑制上游警告
-ALG_3P_CFLAGS := $(ARCH_FLAGS) $(OPT) $(CFLAGS_EXTRA) -std=c11 -Dstatic_assert=_Static_assert -mno-unaligned-access \
+# Cortex-M4 仅有单精度硬件 FPU (fpv4-sp-d16)：开启 -fsingle-precision-constant，避免第三方浮点源码里
+# 未加 f 后缀的常量（如 0.5 / 1e-10）隐式提升为 double 掉进软浮点库。
+ALG_CM4_CFLAGS := $(if $(filter cortex-m4,$(TARGET_ARCH)),-fsingle-precision-constant,)
+ifeq ($(TARGET_ARCH),cortex-m4)
+  ifeq ($(AECM_NEON),1)
+    $(error AECM_NEON=1 requires ARMv7 NEON and is not supported on Cortex-M4)
+  endif
+endif
+
+ALG_3P_CFLAGS := $(ARCH_FLAGS) $(ALG_CM4_CFLAGS) $(OPT) $(CFLAGS_EXTRA) -std=c11 -Dstatic_assert=_Static_assert -mno-unaligned-access \
     -ffunction-sections -fdata-sections -MMD -MP -w -I$(ALG_ROOT)
 
 # -----------------------------------------------------------------------------

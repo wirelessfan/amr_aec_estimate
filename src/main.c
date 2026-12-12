@@ -17,6 +17,11 @@ History:
 #include "semihost.h"
 #include "test_amr.h"
 #include "test_alg.h"
+#include "utils/cycle_bench.h"
+
+#ifndef BENCH_FRAMES
+#define BENCH_FRAMES 50
+#endif
 
 /* Makefile 传入：semihosting 文件自检用的文件和内容 */
 #ifndef SELFTEST_FILE
@@ -299,6 +304,8 @@ int app_run_tests(void)
     {
         rc = 1;
     }
+
+    cycle_bench_run_voice(BENCH_FRAMES);
 
     printf("[amr_aec] done, exit code %d\r\n", rc);
 
