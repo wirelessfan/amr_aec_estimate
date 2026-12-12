@@ -208,9 +208,20 @@ static inline void filter_dc_notch16(const spx_int16_t *in, spx_word16_t radius,
    }
 }
 
+#if defined(SPEEX_USE_NEON) && !defined(FIXED_POINT)
+extern void  mdf_spectral_mul_accum_neon(const float *X, const float *Y, float *acc, int N, int M);
+extern void  mdf_weighted_spectral_mul_conj_add_neon(const float *w, float p, const float *X, const float *Y, float *W_dst, int N);
+extern void  mdf_power_spectrum_neon(const float *X, float *ps, int N);
+extern void  mdf_power_spectrum_accum_neon(const float *X, float *ps, int N);
+extern float mdf_inner_prod_neon(const float *x, const float *y, int len);
+#endif
+
 /* This inner product is slightly different from the codec version because of fixed-point */
 static inline spx_word32_t mdf_inner_prod(const spx_word16_t *x, const spx_word16_t *y, int len)
 {
+#if defined(SPEEX_USE_NEON) && !defined(FIXED_POINT)
+   return mdf_inner_prod_neon(x, y, len);
+#else
    spx_word32_t sum=0;
    len >>= 1;
    while(len--)
@@ -222,11 +233,15 @@ static inline spx_word32_t mdf_inner_prod(const spx_word16_t *x, const spx_word1
       sum = ADD32(sum,SHR32(part,6));
    }
    return sum;
+#endif
 }
 
 /** Compute power spectrum of a half-complex (packed) vector */
 static inline void power_spectrum(const spx_word16_t *X, spx_word32_t *ps, int N)
 {
+#if defined(SPEEX_USE_NEON) && !defined(FIXED_POINT)
+   mdf_power_spectrum_neon(X, ps, N);
+#else
    int i, j;
    ps[0]=MULT16_16(X[0],X[0]);
    for (i=1,j=1;i<N-1;i+=2,j++)
@@ -234,11 +249,15 @@ static inline void power_spectrum(const spx_word16_t *X, spx_word32_t *ps, int N
       ps[j] =  MULT16_16(X[i],X[i]) + MULT16_16(X[i+1],X[i+1]);
    }
    ps[j]=MULT16_16(X[i],X[i]);
+#endif
 }
 
 /** Compute power spectrum of a half-complex (packed) vector and accumulate */
 static inline void power_spectrum_accum(const spx_word16_t *X, spx_word32_t *ps, int N)
 {
+#if defined(SPEEX_USE_NEON) && !defined(FIXED_POINT)
+   mdf_power_spectrum_accum_neon(X, ps, N);
+#else
    int i, j;
    ps[0]+=MULT16_16(X[0],X[0]);
    for (i=1,j=1;i<N-1;i+=2,j++)
@@ -246,6 +265,7 @@ static inline void power_spectrum_accum(const spx_word16_t *X, spx_word32_t *ps,
       ps[j] +=  MULT16_16(X[i],X[i]) + MULT16_16(X[i+1],X[i+1]);
    }
    ps[j]+=MULT16_16(X[i],X[i]);
+#endif
 }
 
 /** Compute cross-power spectrum of a half-complex (packed) vectors and add to acc */
@@ -308,6 +328,9 @@ static inline void spectral_mul_accum16(const spx_word16_t *X, const spx_word16_
 #else
 static inline void spectral_mul_accum(const spx_word16_t *X, const spx_word32_t *Y, spx_word16_t *acc, int N, int M)
 {
+#if defined(SPEEX_USE_NEON)
+   mdf_spectral_mul_accum_neon(X, Y, acc, N, M);
+#else
    int i,j;
    for (i=0;i<N;i++)
       acc[i] = 0;
@@ -323,6 +346,7 @@ static inline void spectral_mul_accum(const spx_word16_t *X, const spx_word32_t 
       X += N;
       Y += N;
    }
+#endif
 }
 #define spectral_mul_accum16 spectral_mul_accum
 #endif
@@ -813,9 +837,13 @@ EXPORT void speex_echo_cancellation(SpeexEchoState *st, const spx_int16_t *in, c
          {
             for (j=M-1;j>=0;j--)
             {
+#if defined(SPEEX_USE_NEON) && !defined(FIXED_POINT)
+               mdf_weighted_spectral_mul_conj_add_neon(st->power_1, st->prop[j], &st->X[(j+1)*N*K+speak*N], st->E+chan*N, &st->W[chan*N*K*M + j*N*K + speak*N], N);
+#else
                weighted_spectral_mul_conj(st->power_1, FLOAT_SHL(PSEUDOFLOAT(st->prop[j]),-15), &st->X[(j+1)*N*K+speak*N], st->E+chan*N, st->PHI, N);
                for (i=0;i<N;i++)
                   st->W[chan*N*K*M + j*N*K + speak*N + i] += st->PHI[i];
+#endif
             }
          }
       }

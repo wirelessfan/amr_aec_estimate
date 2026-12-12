@@ -34,6 +34,7 @@ else
 endif
 
 SPEEX_FIXED ?= 0
+SPEEX_NEON  ?= 0
 AECM_NEON   ?= 0
 
 ALG_ROOT  := $(SRC)/alg
@@ -80,10 +81,21 @@ SPEEX_DIR := $(ALG_ROOT)/speexdsp
 SPEEX_INC := -I$(SPEEX_DIR)/include -I$(SPEEX_DIR)/libspeexdsp
 SPEEX_SRCS :=
 
+SPEEX_ASM_SRCS :=
 ifeq ($(AEC_IMPL),speexdsp)
   SPEEX_NEEDED := 1
   SPEEX_DEFS += -DALG_SPEEX_AEC
   SPEEX_SRCS += $(SPEEX_DIR)/libspeexdsp/mdf.c
+  ifeq ($(SPEEX_NEON),1)
+    ifeq ($(TARGET_ARCH),cortex-m4)
+      $(error SPEEX_NEON=1 requires ARMv7 NEON and is not supported on Cortex-M4)
+    endif
+    ifeq ($(SPEEX_FIXED),1)
+      $(error SPEEX_NEON=1 is for floating-point SpeexDSP MDF; set SPEEX_FIXED=0)
+    endif
+    SPEEX_DEFS += -DSPEEX_USE_NEON
+    SPEEX_ASM_SRCS += $(SPEEX_DIR)/libspeexdsp/mdf_neon.S
+  endif
 endif
 ifeq ($(NS_IMPL),speexdsp)
   SPEEX_NEEDED := 1
@@ -107,7 +119,8 @@ ifdef SPEEX_NEEDED
                 $(SPEEX_DIR)/libspeexdsp/kiss_fftr.c \
                 $(SPEEX_DIR)/alg_speexdsp.c
 
-  SPEEX_OBJS := $(patsubst $(SPEEX_DIR)/%.c,$(ALG_BUILD)/speexdsp/%.o,$(SPEEX_SRCS))
+  SPEEX_OBJS := $(patsubst $(SPEEX_DIR)/%.c,$(ALG_BUILD)/speexdsp/%.o,$(SPEEX_SRCS)) \
+                $(patsubst $(SPEEX_DIR)/%.S,$(ALG_BUILD)/speexdsp/%.o,$(SPEEX_ASM_SRCS))
   SPEEX_LIB  := $(ALG_BUILD)/libalg_speexdsp.o
   ALG_LINK_OBJS += $(SPEEX_LIB)
   ALG_DEPS += $(SPEEX_OBJS:.o=.d)
@@ -116,6 +129,11 @@ $(ALG_BUILD)/speexdsp/%.o: $(SPEEX_DIR)/%.c | toolcheck
 	@echo "  CC(3a)  $<"
 	@mkdir -p $(dir $@)
 	$(Q)$(CC) $(ALG_3P_CFLAGS) $(SPEEX_INC) $(SPEEX_DEFS) -c $< -o $@
+
+$(ALG_BUILD)/speexdsp/%.o: $(SPEEX_DIR)/%.S | toolcheck
+	@echo "  AS(3a)  $<"
+	@mkdir -p $(dir $@)
+	$(Q)$(CC) $(ASFLAGS) -c $< -o $@
 
 $(SPEEX_LIB): $(SPEEX_OBJS) | toolcheck
 	@echo "  LD(3a)  $@"
