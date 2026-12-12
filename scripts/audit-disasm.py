@@ -32,6 +32,13 @@ SOFT_FLOAT = re.compile(
     r"extendhfsf2|truncsfhf2|cmp[sd]f2)|__(fix|float)[a-z0-9]*[sd]f[a-z0-9]*|"
     r"__(eq|ne|lt|le|gt|ge|unord)[sd]f2)$")
 
+# 上面的名字里，硬浮点下也照样要调的：浮点与 64 位整数互转（ARMv7 没有对应指令）、半精度转换
+NOT_SOFT = re.compile(r"^__aeabi_[fd](2l|2ul|2ll|2ull)z?$|^__aeabi_(h2f|f2h)$")
+
+
+def is_soft(name):
+    return bool(SOFT_FLOAT.search(name)) and not NOT_SOFT.search(name)
+
 # 只在 NEON 里有的指令（出现即按向量指令计，即使操作的是 d 寄存器）
 NEON_ONLY = re.compile(
     r"^(vld[1-4]|vst[1-4]|vzip|vuzp|vtrn|vswp|vext|vpadd|vpmax|vpmin|vpadal|vpaddl|vtbl|vtbx|"
@@ -123,7 +130,8 @@ def main():
             st[kind] += 1
         if mnemonic in BRANCH and "<" in operands:
             target = operands[operands.index("<") + 1:operands.rindex(">")].split("+")[0]
-            if SOFT_FLOAT.search(target):
+            # 库自己的软浮点例程之间有别名跳转（如 __aeabi_drsub -> __subdf3），那不是业务代码走了软浮点
+            if is_soft(target) and not is_soft(current):
                 st["soft"].add(target)
 
     def state_of(st):
@@ -143,7 +151,7 @@ def main():
         st = stats[name]
         state = "veneer" if VENEER.search(name) else state_of(st)
         print("%-32s %-6s %7d %6d %6d  %s" % (
-            name[:32], state, funcs[addr_of[name]][0] or st_bytes(name, st), st["neon"], st["vfp"],
+            name[:32], state, funcs[addr_of[name]][0] or (st["arm"] + st["thumb"]), st["neon"], st["vfp"],
             " ".join(sorted(st["soft"])) or "-"))
     hidden = len(order) - len(show)
     if hidden > 0:
@@ -163,6 +171,13 @@ def main():
     print("VFP 标量指令 %d 条" % sum(stats[n]["vfp"] for n in order))
     print("软浮点调用：%d 处%s" % (len(soft_calls), "" if not soft_calls else
                                  "（" + "，".join("%s -> %s" % p for p in soft_calls) + "）"))
+    # 只是"被链进来"不等于"被调用"：newlib 的 libm 会引用 __aeabi_l2d 这类转换辅助函数
+    # （ARMv7 没有 64 位整数转浮点的单条指令，硬浮点下也要调它），而 libgcc 把它和软浮点
+    # 后备例程放在同一个目标文件里，于是一起进了镜像。上面没有调用记录就说明没走软浮点。
+    linked = [n for n in order if is_soft(n)]
+    if linked:
+        print("提示：镜像里链进了 %d 个软浮点库函数（%s），业务代码没有调用它们" % (
+            len(linked), " ".join(linked[:8]) + (" ..." if len(linked) > 8 else "")))
 
     ok = True
     if soft_calls:

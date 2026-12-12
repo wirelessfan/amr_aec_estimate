@@ -19,6 +19,7 @@
 #   MFPU              neon（默认，与 freertos_bw 一致）| neon-vfpv4（A7 的真实 FPU，会生成 vfma）
 #   CONFIG            release（-O2，默认）| debug（-Og）
 #   OPT               覆盖优化级别，例如 make OPT=-Os
+#                      改了 MFPU / OPT / 模块开关再 make 会自动整体重编，不用先 make clean（见 mk/toolchain.mk）
 #   V=1               打印完整命令
 # =============================================================================
 
@@ -146,3 +147,12 @@ help:
 	@echo "variables: CONFIG=release|debug  OPT=-O2|-Os|-O3  MFPU=neon|neon-vfpv4  V=1"
 
 -include $(DEPS)
+
+# 放在最后：等各模块 .mk 里的开关变量都定义完，再比对编译参数指纹（见 mk/toolchain.mk）。
+# make -n 和只做 clean / help 时不比对。
+ifeq ($(filter n,$(MAKEFLAGS))$(filter clean help,$(MAKECMDGOALS)),)
+  _stamp_msg := $(shell bash $(TOP)/scripts/sync-flags.sh $(BUILD_STAMP) '$(BUILD_STAMP_ARG)')
+  ifneq ($(_stamp_msg),)
+    $(info $(_stamp_msg))
+  endif
+endif

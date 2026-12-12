@@ -56,6 +56,9 @@ Windows 上的 `make`：用 `mingw32-make`（freertos_bw 的工具链目录里�
 | `QEMU_TIMEOUT` | `20` | guest 多久没退出算失败（秒） |
 | `V=1` | `0` | 打印完整命令 |
 
+改了 `MFPU`、`OPT`、`CFLAGS_EXTRA` 或模块开关再 `make`，会自动整体重编（`build/<CONFIG>/.flags`
+记着上次用的参数），不用先 `make clean`。
+
 ## 运行输出
 
 ```text

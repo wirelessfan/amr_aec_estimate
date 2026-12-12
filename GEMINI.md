@@ -36,6 +36,11 @@ make setup && make check
   `MFPU` 可以在 `neon`（与产品固件一致）和 `neon-vfpv4`（A7 的真实 FPU）之间切换。
 - 浮点必须走硬件 FPU。`make audit` 里出现 `__aeabi_fadd`、`__mulsf3`、`__fixsfsi` 之类的
   软浮点调用，就说明那段代码没用到 FPU，要查编译参数。
+- 审计输出里的"提示：镜像里链进了 N 个软浮点库函数"不是失败，不用处理：newlib 的数学函数会引用
+  `__aeabi_l2d`（ARMv7 没有 64 位整数转 double 的指令，硬浮点下也要调），libgcc 把它和软浮点
+  后备例程放在同一个目标文件里，于是一起进了镜像，但没有代码调用它们。`sinf` / `cosf` / `sqrtf`
+  照常用，不要为了这条提示去改算法代码。
+- 改 `MFPU`、`OPT`、`CFLAGS_EXTRA` 或模块开关后再 `make` 会自动整体重编，不用先 `make clean`。
 - 想确认 NEON 是否生效，看 `make audit` 的 NEON 列（按函数统计向量指令数）。
 - 程序结束用 `return code` / `exit(code)`，0 表示通过。不要死循环。
 - 读宿主机上的文件（测试矢量等）用标准 stdio，经 semihosting，路径相对仓库根目录。

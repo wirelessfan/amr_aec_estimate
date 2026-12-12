@@ -44,3 +44,17 @@ LDFLAGS := -nostartfiles -T $(LDSCRIPT) -Wl,-Map,$(BUILD)/$(TARGET).map -Wl,--gc
 SPECS ?= --specs=nano.specs --specs=nosys.specs
 PRINTF_FLOAT ?= 1
 LIBS := $(SPECS) -lm $(if $(filter-out 0,$(PRINTF_FLOAT)),-u _printf_float,)
+
+# ---------------------------------------------------------------------------
+# 编译参数变了就整体重编。影响代码生成的变量做成一个指纹，存在 build/<CONFIG>/.flags 里；
+# 指纹和上次不一样时，先把该配置目录下的产物清掉，避免新旧参数编出来的目标文件混在一个
+# 镜像里（比如先 make，再不 clean 直接 make MFPU=neon-vfpv4：旧的 .o 不会重编，看起来
+# 换了参数，其实镜像里还是旧代码）。BUILD_FLAGS 用 = 延后展开，后面才定义的变量
+# （比如各模块 .mk 里的开关）也会算进指纹。比对在 Makefile 末尾、make 解析阶段执行：
+# 放在目标的 order-only 前置里不行，make 进入目标时已经缓存了 .o 的时间戳。
+BUILD_FLAGS = $(ARCH_FLAGS) $(OPT) $(CFLAGS_EXTRA) $(CSTD) $(PRINTF_FLOAT) $(ALG_PRESET) \
+              $(AEC_IMPL) $(NS_IMPL) $(AGC_IMPL) $(AECM_NEON) $(SPEEX_FIXED)
+BUILD_STAMP := $(BUILD)/.flags
+# 指纹作为命令行参数传给 scripts/sync-flags.sh（$(shell) 里拿不到 make 导出的变量）。
+# 去掉引号字符：引号会破坏传给 shell 的命令行。
+BUILD_STAMP_ARG = $(subst ',,$(subst ",,$(BUILD_FLAGS)))
