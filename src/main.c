@@ -14,6 +14,7 @@ History:
 
 #include "semihost.h"
 #include "test_amr.h"
+#include "test_alg.h"
 
 /* Makefile 传入：semihosting 文件自检用的文件和内容 */
 #ifndef SELFTEST_FILE
@@ -224,6 +225,11 @@ int main(void)
     }
 
     if (test_amr_run() != 0)
+    {
+        rc = 1;
+    }
+
+    if (test_alg_run() != 0)
     {
         rc = 1;
     }

@@ -39,6 +39,7 @@ endif
 include $(TOP)/mk/toolchain.mk
 include $(TOP)/mk/qemu.mk
 include $(TOP)/mk/amr.mk
+include $(TOP)/mk/alg.mk
 
 Q := @
 ifeq ($(V),1)
@@ -53,9 +54,9 @@ PYTHON ?= $(shell for p in python3 python py; do if $$p -c 'import sys; sys.exit
 C_SRCS := $(wildcard $(SRC)/*.c) $(wildcard $(SRC)/*/*.c)
 ASM_SRCS := $(SRC)/startup.S
 OBJS := $(patsubst $(SRC)/%,$(BUILD)/%,$(C_SRCS:.c=.o) $(ASM_SRCS:.S=.o))
-DEPS := $(OBJS:.o=.d) $(AMR_DEPS)
+DEPS := $(OBJS:.o=.d) $(AMR_DEPS) $(ALG_DEPS)
 
-CFLAGS += $(AMR_PUBLIC_INC) -I$(SRC)/test
+CFLAGS += $(AMR_PUBLIC_INC) $(ALG_CFLAGS) -I$(SRC)/test
 
 ELF := $(BUILD)/$(TARGET).elf
 BIN := $(BUILD)/$(TARGET).bin
@@ -68,6 +69,7 @@ SELFTEST_TXT := $(TOP)/$(SELFTEST_REL)
 SELFTEST_TEXT := amr_aec-semihosting-selftest-0123456789
 CFLAGS += -DSELFTEST_FILE='"$(SELFTEST_REL)"' -DSELFTEST_TEXT='"$(SELFTEST_TEXT)"'
 
+.DEFAULT_GOAL := all
 .PHONY: all run disasm audit size check gdb setup dist clean help toolcheck
 
 all: $(ELF) $(BIN)
@@ -92,9 +94,9 @@ $(BUILD)/%.o: $(SRC)/%.S | toolcheck
 	@mkdir -p $(dir $@)
 	$(Q)$(CC) $(ASFLAGS) -c $< -o $@
 
-$(ELF): $(OBJS) $(AMR_LINK_OBJS) $(LDSCRIPT) | toolcheck
+$(ELF): $(OBJS) $(AMR_LINK_OBJS) $(ALG_LINK_OBJS) $(LDSCRIPT) | toolcheck
 	@echo "  LD      $@"
-	$(Q)$(CC) $(ARCH_FLAGS) $(OBJS) $(AMR_LINK_OBJS) $(LDFLAGS) $(LIBS) -o $@
+	$(Q)$(CC) $(ARCH_FLAGS) $(OBJS) $(AMR_LINK_OBJS) $(ALG_LINK_OBJS) $(LDFLAGS) $(LIBS) -o $@
 	$(Q)$(SIZE) $@
 
 $(BIN): $(ELF) | toolcheck
@@ -145,6 +147,6 @@ clean:
 
 help:
 	@echo "targets: setup / all / run / audit / disasm / size / check / gdb / clean"
-	@echo "variables: CONFIG=release|debug  OPT=-O2|-Os|-O3  MFPU=neon|neon-vfpv4  V=1"
+	@echo "variables: CONFIG=release|debug  OPT=-O2|-Os|-O3  MFPU=neon|neon-vfpv4  ALG_PRESET=speexdsp|webrtc|hybrid|none  AEC_IMPL=... NS_IMPL=... AGC_IMPL=...  SPEEX_FIXED=1|0  AECM_NEON=0|1  V=1"
 
 -include $(DEPS)
