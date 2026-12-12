@@ -32,7 +32,7 @@
 
 /* filter coefficients (gain=4.0) */
 
-Word16 fir_6k_7k[L_FIR] =
+const Word16 fir_6k_7k[L_FIR] =
 {
 	-32, 47, 32, -27, -369,
 	1122, -1421, 0, 3798, -8880,

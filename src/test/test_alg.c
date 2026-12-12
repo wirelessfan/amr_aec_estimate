@@ -18,16 +18,6 @@ static int16_t next_noise(int amp) {
     return (int16_t)((v * amp) >> 15);
 }
 
-/* Pure-VFP sine approximation (same as test_amr.c, avoids libm soft-float) */
-static float fast_sinf(float x) {
-    const float PI = 3.14159265f;
-    const float TWO_PI = 6.28318531f;
-    while (x > PI)  x -= TWO_PI;
-    while (x < -PI) x += TWO_PI;
-    float y = (1.27323954f * x) - (0.405284735f * x * (x < 0.0f ? -x : x));
-    return 0.225f * (y * (y < 0.0f ? -y : y) - y) + y;
-}
-
 static float calc_rms(const int16_t *buf, int n) {
     float acc = 0.0f;
     for (int i = 0; i < n; ++i) {
@@ -76,8 +66,8 @@ static int test_aec_case(int sr) {
             float t = (float)(f * n + i) / (float)sr;
             float s = 0.0f;
             if (active) {
-                s = 7000.0f * fast_sinf(6.2831853f * f0 * t)
-                  + 4500.0f * fast_sinf(6.2831853f * f1 * t)
+                s = 7000.0f * sinf(6.2831853f * f0 * t)
+                  + 4500.0f * sinf(6.2831853f * f1 * t)
                   + (float)next_noise(5000);
             } else {
                 s = (float)next_noise(80);
@@ -199,8 +189,8 @@ static int test_agc_case(int sr) {
         for (int i = 0; i < n; ++i) {
             float t = (float)(f * n + i) / (float)sr;
             /* Quiet -26 dBFS voice-band tone (~1200 peak) */
-            float s = 900.0f * fast_sinf(6.2831853f * 500.0f * t)
-                    + 400.0f * fast_sinf(6.2831853f * 1200.0f * t);
+            float s = 900.0f * sinf(6.2831853f * 500.0f * t)
+                    + 400.0f * sinf(6.2831853f * 1200.0f * t);
             in_pcm[i] = (int16_t)s;
         }
         if (alg_3a_process(ctx, NULL, in_pcm, out_pcm) != 0) {
@@ -224,7 +214,7 @@ static int test_agc_case(int sr) {
            sr, alg_agc_name(), (double)in_rms, (double)out_rms, (double)gain);
 
 #ifdef ALG_HAS_AGC
-    if (memcmp(alg_agc_name(), "speexdsp(fixed)", 15) != 0 && gain < 1.20f) return -3;
+    if (gain < 1.20f) return -3;
 #endif
     return 0;
 }

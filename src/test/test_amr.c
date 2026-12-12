@@ -26,25 +26,6 @@ Description : AMR-NB (8 kHz, opencore-amr) and AMR-WB (16 kHz, vo-amrwbenc +
 #define AMRWB_FRAME_SAMPLES     320     /* 20 ms @ 16 kHz */
 #define TEST_FRAMES             20      /* 400 ms per mode */
 
-/* Fast pure-float sine (avoids newlib sinf pulling libgcc __aeabi_l2d) */
-static float fast_sinf(float x)
-{
-    const float two_pi = 2.0f * PI_F;
-    const float inv_two_pi = 1.0f / two_pi;
-    float k = (float)(int)(x * inv_two_pi);
-    float y = x - k * two_pi;
-    if (y > PI_F)  y -= two_pi;
-    if (y < -PI_F) y += two_pi;
-    /* 4/pi * y - 4/pi^2 * y * |y| + quadratic refinement */
-    {
-        const float b = 4.0f / PI_F;
-        const float c = -4.0f / (PI_F * PI_F);
-        float ay = (y < 0.0f) ? -y : y;
-        float s0 = b * y + c * y * ay;
-        float as0 = (s0 < 0.0f) ? -s0 : s0;
-        return 0.225f * (s0 * as0 - s0) + s0;
-    }
-}
 
 static void gen_speech_like_frame(int16_t *pcm, int n, int fs, int frame_idx)
 {
@@ -55,14 +36,14 @@ static void gen_speech_like_frame(int16_t *pcm, int n, int fs, int frame_idx)
     {
         float t = (float)(base + i) / (float)fs;
         /* Voiced-like formant mixture with slow amplitude envelope */
-        float env = 0.55f + 0.45f * fast_sinf(2.0f * PI_F * 3.5f * t);
-        float s = 0.45f * fast_sinf(2.0f * PI_F * 320.0f * t)
-                + 0.30f * fast_sinf(2.0f * PI_F * 980.0f * t)
-                + 0.15f * fast_sinf(2.0f * PI_F * 2350.0f * t);
+        float env = 0.55f + 0.45f * sinf(2.0f * PI_F * 3.5f * t);
+        float s = 0.45f * sinf(2.0f * PI_F * 320.0f * t)
+                + 0.30f * sinf(2.0f * PI_F * 980.0f * t)
+                + 0.15f * sinf(2.0f * PI_F * 2350.0f * t);
         if (fs >= 16000)
         {
             /* Wideband upper-band component (3.4-7 kHz) */
-            s += 0.10f * fast_sinf(2.0f * PI_F * 4800.0f * t);
+            s += 0.10f * sinf(2.0f * PI_F * 4800.0f * t);
         }
         pcm[i] = (int16_t)(env * s * 14000.0f);
     }

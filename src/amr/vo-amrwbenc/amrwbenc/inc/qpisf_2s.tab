@@ -39,7 +39,7 @@
 #define SIZE_BK23_36b 64
 
 /* means of ISFs */
-static Word16 mean_isf[ORDER] = {
+static const Word16 mean_isf[ORDER] = {
 
    738,  1326,  2336,  3578,  4596,  5662,  6711,  7730,
   8750,  9753, 10705, 11728, 12833, 13971, 15043,  4037};
@@ -63,7 +63,7 @@ static Word16 mean_isf[ORDER] = {
  * 1st stage codebook; 1st split:   isf0 to isf8
  *------------------------------------------------*/
 
-static Word16 dico1_isf[SIZE_BK1*9] = {
+static const Word16 dico1_isf[SIZE_BK1*9] = {
 
    579,  1081,  1035,   390,     3,  -263,  -198,   -82,    38,
     18,   -68,   -12,   313,   761,   405,   249,   111,   -76,
@@ -326,7 +326,7 @@ static Word16 dico1_isf[SIZE_BK1*9] = {
  * 1st stage codebook; 2nd split:   isf9 to isf15
  *------------------------------------------------*/
 
-static Word16 dico2_isf[SIZE_BK2*7] = {
+static const Word16 dico2_isf[SIZE_BK2*7] = {
 
   1357,  1313,  1136,   784,   438,   181,   145,
    636,   648,   667,   568,   442,   217,   362,
@@ -590,7 +590,7 @@ static Word16 dico2_isf[SIZE_BK2*7] = {
  *---------------------------------------------------*/
 
 
-static Word16 dico21_isf[SIZE_BK21*3] = {
+static const Word16 dico21_isf[SIZE_BK21*3] = {
 
    329,   409,   249,
    -33,   505,   160,
@@ -664,7 +664,7 @@ static Word16 dico21_isf[SIZE_BK21*3] = {
  *---------------------------------------------------*/
 
 
-static Word16 dico22_isf[SIZE_BK22*3] = {
+static const Word16 dico22_isf[SIZE_BK22*3] = {
 
   -127,   310,    42,
   -242,   197,     5,
@@ -801,7 +801,7 @@ static Word16 dico22_isf[SIZE_BK22*3] = {
  *---------------------------------------------------*/
 
 
-static Word16 dico23_isf[SIZE_BK23*3] = {
+static const Word16 dico23_isf[SIZE_BK23*3] = {
 
    -10,   151,   359,
    136,   298,   223,
@@ -937,7 +937,7 @@ static Word16 dico23_isf[SIZE_BK23*3] = {
  * 2nd stage codebook; 4th split:   isf2_9 to isf2_11
  *---------------------------------------------------*/
 
-static Word16 dico24_isf[SIZE_BK24*3] = {
+static const Word16 dico24_isf[SIZE_BK24*3] = {
 
    -79,   -89,    -4,
   -171,    77,  -211,
@@ -977,7 +977,7 @@ static Word16 dico24_isf[SIZE_BK24*3] = {
  * 2nd stage codebook; 5th split:   isf2_12 to isf2_15
  *---------------------------------------------------*/
 
-static Word16 dico25_isf[SIZE_BK25*4] = {
+static const Word16 dico25_isf[SIZE_BK25*4] = {
 
    169,   142,  -119,   115,
    206,   -20,    94,   226,
@@ -1028,7 +1028,7 @@ static Word16 dico25_isf[SIZE_BK25*4] = {
  *     2_3            7                  64                          *
  *-------------------------------------------------------------------*/
 
-static Word16 dico21_isf_36b[SIZE_BK21_36b*5] = {
+static const Word16 dico21_isf_36b[SIZE_BK21_36b*5] = {
 
    -52,   -96,   212,   315,   -73,
     82,  -204,   363,   136,  -197,
@@ -1159,7 +1159,7 @@ static Word16 dico21_isf_36b[SIZE_BK21_36b*5] = {
    -61,  -226,  -565,  -175,    71,
      9,   -29,  -237,  -515,   263};
 
-static Word16 dico22_isf_36b[SIZE_BK22_36b*4] = {
+static const Word16 dico22_isf_36b[SIZE_BK22_36b*4] = {
 
   -298,    -6,    95,    31,
   -213,   -87,  -122,   261,
@@ -1290,7 +1290,7 @@ static Word16 dico22_isf_36b[SIZE_BK22_36b*4] = {
    270,    29,   122,  -282,
    160,  -240,    50,   -38};
 
-static Word16 dico23_isf_36b[SIZE_BK23_36b*7] = {
+static const Word16 dico23_isf_36b[SIZE_BK23_36b*7] = {
 
     81,   -18,    68,   -27,  -122,  -280,    -4,
     45,  -177,   209,   -30,  -136,   -74,   131,

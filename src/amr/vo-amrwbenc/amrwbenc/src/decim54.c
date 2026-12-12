@@ -41,7 +41,7 @@ static void Down_samp(
 /* 1/5 resolution interpolation filter  (in Q14)  */
 /* -1.5dB @ 6kHz, -6dB @ 6.4kHz, -10dB @ 6.6kHz, -20dB @ 6.9kHz, -25dB @ 7kHz, -55dB @ 8kHz */
 
-static Word16 fir_down1[4][30] =
+static const Word16 fir_down1[4][30] =
 {
 	{-5, 24, -50, 54, 0, -128, 294, -408, 344, 0, -647, 1505, -2379, 3034, 13107, 3034, -2379, 1505, -647, 0, 344, -408,
 	294, -128, 0, 54, -50, 24, -5, 0},

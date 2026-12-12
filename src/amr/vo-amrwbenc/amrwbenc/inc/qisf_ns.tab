@@ -34,7 +34,7 @@
 
 
 /* means of ISFs */
- static Word16 mean_isf_noise[ORDER] = {
+ static const Word16 mean_isf_noise[ORDER] = {
 
    478,  1100,  2213,  3267,  4219,  5222,  6198,  7240,
   8229,  9153, 10098, 11108, 12144, 13184, 14165,  3803};
@@ -58,7 +58,7 @@
  *------------------------------------------------*/
 
 
- static Word16 dico1_isf_noise[SIZE_BK_NOISE1*2] = {
+ static const Word16 dico1_isf_noise[SIZE_BK_NOISE1*2] = {
 
   -269,  -673,
   -222,  -537,
@@ -130,7 +130,7 @@
  * 2nd split:   isf2 to isf4
  *------------------------------------------------*/
 
- static Word16 dico2_isf_noise[SIZE_BK_NOISE2*3] = {
+ static const Word16 dico2_isf_noise[SIZE_BK_NOISE2*3] = {
 
   -824,  -884,  -949,
   -805,  -456,  -418,
@@ -201,7 +201,7 @@
  * 3rd split:   isf5 to isf7
  *------------------------------------------------*/
 
- static Word16 dico3_isf_noise[SIZE_BK_NOISE3*3] = {
+ static const Word16 dico3_isf_noise[SIZE_BK_NOISE3*3] = {
 
   -805,  -838,  -774,
   -522,  -627,  -828,
@@ -272,7 +272,7 @@
  * 4th split:   isf8 to isf11
  *------------------------------------------------*/
 
- static Word16 dico4_isf_noise[SIZE_BK_NOISE4*4] = {
+ static const Word16 dico4_isf_noise[SIZE_BK_NOISE4*4] = {
 
   -776,  -854,  -891,  -920,
   -552,  -610,  -663,  -741,
@@ -311,7 +311,7 @@
  * 5th split:   isf12 to isf15
  *------------------------------------------------*/
 
- static Word16 dico5_isf_noise[SIZE_BK_NOISE5*4] = {
+ static const Word16 dico5_isf_noise[SIZE_BK_NOISE5*4] = {
   -810,  -879,  -945,  -254,
    248,   184,   671,   128,
    288,   703,   918,    99,

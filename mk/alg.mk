@@ -53,7 +53,7 @@ ifneq ($(AGC_IMPL),none)
 endif
 
 # 第三方 3A 源码通用编译选项：纯 C99、裸机 MMU 关状态防非对齐访问异常、抑制上游警告
-ALG_3P_CFLAGS := $(ARCH_FLAGS) $(OPT_FLAGS) -std=c11 -Dstatic_assert=_Static_assert -mno-unaligned-access \
+ALG_3P_CFLAGS := $(ARCH_FLAGS) $(OPT) $(CFLAGS_EXTRA) -std=c11 -Dstatic_assert=_Static_assert -mno-unaligned-access \
     -ffunction-sections -fdata-sections -MMD -MP -w -I$(ALG_ROOT)
 
 # -----------------------------------------------------------------------------
@@ -81,6 +81,9 @@ ifeq ($(NS_IMPL),speexdsp)
   SPEEX_DEFS += -DALG_SPEEX_NS
 endif
 ifeq ($(AGC_IMPL),speexdsp)
+  ifeq ($(SPEEX_FIXED),1)
+    $(error AGC_IMPL=speexdsp is not supported with SPEEX_FIXED=1 (upstream SpeexDSP has no fixed-point AGC); use SPEEX_FIXED=0 or AGC_IMPL=webrtc_agc|none)
+  endif
   SPEEX_NEEDED := 1
   SPEEX_DEFS += -DALG_SPEEX_AGC
 endif

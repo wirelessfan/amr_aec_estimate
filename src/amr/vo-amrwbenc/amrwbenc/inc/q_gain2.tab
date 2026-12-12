@@ -29,7 +29,7 @@
 #define nb_qua_gain7b  128    /* Number of quantization level */
 
 
-static Word16 t_qua_gain6b[64*2] = {
+static const Word16 t_qua_gain6b[64*2] = {
    1566,  1332,
    1577,  3557,
    3071,  6490,
@@ -95,7 +95,7 @@ static Word16 t_qua_gain6b[64*2] = {
   19450,  9056,
   20371, 14885};
 
-static Word16 t_qua_gain7b[128*2] = {
+static const Word16 t_qua_gain7b[128*2] = {
     204,   441,
     464,  1977,
     869,  1077,

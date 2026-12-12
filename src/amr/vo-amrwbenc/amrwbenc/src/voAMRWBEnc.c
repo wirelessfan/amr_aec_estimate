@@ -46,16 +46,16 @@ extern "C" {
 #endif
 
 /* LPC interpolation coef {0.45, 0.8, 0.96, 1.0}; in Q15 */
-static Word16 interpol_frac[NB_SUBFR] = {14746, 26214, 31457, 32767};
+static const Word16 interpol_frac[NB_SUBFR] = {14746, 26214, 31457, 32767};
 
 /* isp tables for initialization */
-static Word16 isp_init[M] =
+static const Word16 isp_init[M] =
 {
 	32138, 30274, 27246, 23170, 18205, 12540, 6393, 0,
 	-6393, -12540, -18205, -23170, -27246, -30274, -32138, 1475
 };
 
-static Word16 isf_init[M] =
+static const Word16 isf_init[M] =
 {
 	1024, 2048, 3072, 4096, 5120, 6144, 7168, 8192,
 	9216, 10240, 11264, 12288, 13312, 14336, 15360, 3840
