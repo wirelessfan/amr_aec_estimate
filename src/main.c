@@ -10,7 +10,9 @@ History:
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
+#if defined(__ARM_NEON__)
 #include <arm_neon.h>
+#endif
 
 #include "semihost.h"
 #include "test_amr.h"
@@ -56,6 +58,7 @@ static float dot_scalar(const float *a, const float *b, int n)
     return acc;
 }
 
+#if defined(__ARM_NEON__)
 static float dot_neon(const float *a, const float *b, int n)
 {
     float32x4_t acc = vdupq_n_f32(0.0f);
@@ -70,7 +73,41 @@ static float dot_neon(const float *a, const float *b, int n)
 
     return vget_lane_f32(sum, 0) + vget_lane_f32(sum, 1);
 }
+#elif defined(__ARM_FEATURE_DSP)
+static int32_t dot_dsp_q15(const int16_t *a, const int16_t *b, int n)
+{
+    int32_t acc = 0;
+    int i;
 
+    for (i = 0; (i + 2) <= n; i += 2)
+    {
+        uint32_t va = (uint32_t)(uint16_t)a[i] | ((uint32_t)(uint16_t)a[i + 1] << 16);
+        uint32_t vb = (uint32_t)(uint16_t)b[i] | ((uint32_t)(uint16_t)b[i + 1] << 16);
+        __asm__ volatile ("smlad %0, %1, %2, %0" : "+r"(acc) : "r"(va), "r"(vb));
+    }
+    return acc;
+}
+#endif
+
+#if defined(__ARM_ARCH_7EM__) || defined(__ARM_ARCH_7M__)
+static uint32_t cpsr_read(void)
+{
+    uint32_t value;
+    __asm__ volatile ("mrs %0, xpsr" : "=r"(value));
+    return value;
+}
+
+static uint32_t midr_read(void)
+{
+    return *(volatile uint32_t *)0xE000ED00u; /* SCB->CPUID */
+}
+
+static uint32_t far_read(int kind)
+{
+    (void)kind;
+    return *(volatile uint32_t *)0xE000ED28u; /* SCB->CFSR */
+}
+#else
 static uint32_t cpsr_read(void)
 {
     uint32_t value;
@@ -104,6 +141,7 @@ static uint32_t far_read(int kind)
 
     return value;
 }
+#endif
 
 /* 经 semihosting 读宿主机文件（Makefile 生成的 selftest.txt）。以后喂测试矢量走同一条路。 */
 static int check_file_io(void)
@@ -183,14 +221,24 @@ int app_run_tests(void)
         expect += s_a[i] * s_b[i];
     }
     got_scalar = dot_scalar(s_a, s_b, DOT_LEN);
+#if defined(__ARM_NEON__)
     got_neon = dot_neon(s_a, s_b, DOT_LEN);
+#else
+    got_neon = got_scalar;
+#endif
 
+#if DEVICE_MPS2_AN386
+    printf("\r\n[amr_aec] hello from main: qemu-system-arm -M mps2-an386 -cpu cortex-m4\r\n");
+    printf("[amr_aec] cpu     : CPUID=0x%08x r%dp%d, xPSR=0x%08x (Thread mode)\r\n",
+           (unsigned int)midr, (int)((midr >> 20) & 0xfu), (int)(midr & 0xfu), (unsigned int)cpsr);
+#else
     printf("\r\n[amr_aec] hello from main: qemu-system-arm -M virt -cpu cortex-a7\r\n");
     /* MRS 读 CPSR 时 T 位恒为 0（架构规定执行状态位不可读），Thumb/ARM 以 __thumb__ 为准 */
     printf("[amr_aec] cpu     : MIDR=0x%08x r%dp%d, CPSR=0x%08x (%s)\r\n",
            (unsigned int)midr, (int)((midr >> 20) & 0xfu), (int)((midr >> 4) & 0xfu), (unsigned int)cpsr,
            ((cpsr & 0x1fu) == 0x13u) ? "SVC mode" :
            ((cpsr & 0x1fu) == 0x1fu) ? "SYS mode (FreeRTOS task)" : "other mode");
+#endif
     printf("[amr_aec] build   : gcc %s, thumb=%d neon=%d fma=%d\r\n",
            __VERSION__, IS_THUMB, IS_NEON, HAS_FMA);
 
@@ -198,8 +246,23 @@ int app_run_tests(void)
     printf("[amr_aec] printf  : int=%d hex=0x%08x str=%s float=%f (expect 1.500000)\r\n",
            -1234, 0x40000000u, "ok", (double)1.5f);
 
+#if defined(__ARM_NEON__)
     printf("[amr_aec] dot     : scalar=%.3f neon=%.3f expect=%.3f\r\n",
            (double)got_scalar, (double)got_neon, (double)expect);
+#elif defined(__ARM_FEATURE_DSP)
+    {
+        int16_t qa[DOT_LEN], qb[DOT_LEN];
+        int32_t q_got;
+        for (i = 0; i < DOT_LEN; i++) { qa[i] = (int16_t)s_a[i]; qb[i] = (int16_t)s_b[i]; }
+        q_got = dot_dsp_q15(qa, qb, DOT_LEN);
+        printf("[amr_aec] dot     : scalar=%.3f dsp_smlad=%ld expect=%.3f\r\n",
+               (double)got_scalar, (long)q_got, (double)expect);
+        if (q_got != (int32_t)expect) rc = 1;
+    }
+#else
+    printf("[amr_aec] dot     : scalar=%.3f expect=%.3f\r\n",
+           (double)got_scalar, (double)expect);
+#endif
     if ((got_scalar != expect) || (got_neon != expect))
     {
         rc = 1;

@@ -29,6 +29,9 @@ FREERTOS_C_SRCS :=
 FREERTOS_S_SRCS :=
 
 ifeq ($(FREERTOS_ENABLE),1)
+  ifeq ($(TARGET_ARCH),cortex-m4)
+    $(error FREERTOS_ENABLE=1 is currently ported for Cortex-A7 only; Cortex-M4 (ARM_CM4F) port not added yet)
+  endif
   # 内核 + 堆（heap_4）+ 端口。src/freertos/ 顶层的 .c 是板级代码；
   # kernel/ 下的源文件只列这里用到的，所以 Makefile 里的通配符不用进子目录
   FREERTOS_C_SRCS = $(wildcard $(FREERTOS_ROOT)/*.c) \

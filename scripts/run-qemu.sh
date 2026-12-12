@@ -27,7 +27,10 @@ shift
 : "${QEMU_SYSTEM_ARM:=qemu-system-arm}"
 : "${QEMU_MACHINE:=virt}"
 : "${QEMU_CPU:=cortex-a7}"
-: "${QEMU_MEMORY:=64M}"
+MEM_ARGS=()
+if [ -n "${QEMU_MEMORY-}" ]; then
+    MEM_ARGS=(-m "$QEMU_MEMORY")
+fi
 : "${QEMU_FLAGS:=-nographic -monitor none -nic none -semihosting-config enable=on}"
 : "${QEMU_TIMEOUT:=20}"
 
@@ -35,7 +38,7 @@ OUT=$(mktemp)
 trap 'rm -f "$OUT"' EXIT
 
 timeout "$QEMU_TIMEOUT" "$QEMU_SYSTEM_ARM" \
-    -M "$QEMU_MACHINE" -cpu "$QEMU_CPU" -m "$QEMU_MEMORY" \
+    -M "$QEMU_MACHINE" -cpu "$QEMU_CPU" "${MEM_ARGS[@]}" \
     -kernel "$ELF" $QEMU_FLAGS "$@" >"$OUT" 2>&1 </dev/null
 QEMU_RC=$?
 

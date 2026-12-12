@@ -122,9 +122,11 @@ run: $(ELF) $(SELFTEST_TXT)
 	@$(QEMU_RUN) $<
 
 # 审计发现软浮点调用或非 Thumb 函数时退出码非 0
+AUDIT_FLAGS := $(if $(filter cortex-m4,$(TARGET_ARCH)),--allow-soft-double,)
+
 audit: $(ELF)
 	@if [ -z "$(PYTHON)" ]; then echo "error: python 3.6+ not found"; exit 1; fi
-	@$(PYTHON) $(TOP)/scripts/audit-disasm.py --objdump "$(OBJDUMP)" --nm "$(NM)" $<
+	@$(PYTHON) $(TOP)/scripts/audit-disasm.py $(AUDIT_FLAGS) --objdump "$(OBJDUMP)" --nm "$(NM)" $<
 
 # 非语音模块零 VFP/NEON 隔离审计（覆盖内核、BSP、桩代码，防 -O3 自动向量化泄漏）
 NO_FPU_OBJS := $(BUILD)/console.o $(BUILD)/semihost.o $(BUILD)/syscalls.o

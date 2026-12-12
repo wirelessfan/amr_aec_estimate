@@ -42,8 +42,17 @@ SOFT_FLOAT = re.compile(
 NOT_SOFT = re.compile(r"^__aeabi_[fd](2l|2ul|2ll|2ull)z?$|^__aeabi_(h2f|f2h)$")
 
 
+SOFT_DOUBLE = re.compile(
+    r"(__aeabi_d[a-z0-9]*|__aeabi_f2d|__(add|sub|mul|div|neg)df3|__(extendsfdf2|truncdfsf2|cmpdf2)|"
+    r"__(fix|float)[a-z0-9]*df[a-z0-9]*|__(eq|ne|lt|le|gt|ge|unord)df2)$")
+
+
 def is_soft(name):
     return bool(SOFT_FLOAT.search(name)) and not NOT_SOFT.search(name)
+
+
+def is_soft_double(name):
+    return bool(SOFT_DOUBLE.search(name))
 
 # 只在 NEON 里有的指令（出现即按向量指令计，即使操作的是 d 寄存器）
 NEON_ONLY = re.compile(
@@ -142,6 +151,8 @@ def main():
     ap.add_argument("--all", action="store_true", help="列出全部函数")
     ap.add_argument("--top", type=int, default=10, help="列出最大的 N 个函数，默认 10")
     ap.add_argument("--allow-arm", action="append", default=[], help="额外的允许 ARM 状态函数名")
+    ap.add_argument("--allow-soft-double", action="store_true",
+                    help="允许双精度软浮点调用（用于仅含单精度 FPU 的 Cortex-M4）")
     ap.add_argument("--no-fpu", action="store_true",
                     help="按模块严格检查零 VFP/NEON 指令（用于非语音内核/BSP/路由模块隔离门禁）")
     ap.add_argument("files", nargs="+", metavar="ELF_OR_OBJ")
@@ -242,8 +253,16 @@ def main():
         print("提示：镜像里链进了 %d 个软浮点库函数（%s），业务代码没有调用它们" % (
             len(linked), " ".join(linked[:8]) + (" ..." if len(linked) > 8 else "")))
 
+    soft_single = [(n, fn) for (n, fn) in soft_calls if not is_soft_double(fn)]
     ok = True
-    if soft_calls:
+    if args.allow_soft_double:
+        if soft_single:
+            print("FAIL：有单精度浮点运算走了软浮点库，没用到硬件单精度 FPU：%s" %
+                  "，".join("%s -> %s" % p for p in soft_single))
+            ok = False
+        elif soft_calls:
+            print("提示：--allow-soft-double 模式下允许 %d 处双精度软浮点调用（单精度软浮点 0 处）" % len(soft_calls))
+    elif soft_calls:
         print("FAIL：有浮点运算走了软浮点库，没用到硬件 FPU/NEON")
         ok = False
     if bad_arm:

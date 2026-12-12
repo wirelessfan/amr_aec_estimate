@@ -24,11 +24,17 @@ NM      := $(GCC_PREFIX)nm$(EXE)
 # -mfpu 决定 gcc 选中的 multilib（-mthumb / -marm 不影响），两个包里都带：
 #   neon -> thumb/v7-a+simd/hard    neon-vfpv4 -> thumb/v7ve+simd/hard
 # ---------------------------------------------------------------------------
-MFPU ?= neon
+ifeq ($(TARGET_ARCH),cortex-m4)
+  MFPU ?= fpv4-sp-d16
+  ARCH_FLAGS := -mthumb -mcpu=cortex-m4 -mtune=cortex-m4 -mfpu=$(MFPU) -mfloat-abi=hard
+  AS_ARCH_FLAGS := -mthumb -mcpu=cortex-m4 -mfpu=$(MFPU) -mfloat-abi=hard
+else
+  MFPU ?= neon
+  ARCH_FLAGS := -mthumb -mcpu=cortex-a7 -mtune=cortex-a7 -mfpu=$(MFPU) -mfloat-abi=hard
+  AS_ARCH_FLAGS := -mcpu=cortex-a7 -mfpu=$(MFPU)
+endif
 CSTD ?= gnu99
 CFLAGS_EXTRA ?=
-
-ARCH_FLAGS := -mthumb -mcpu=cortex-a7 -mtune=cortex-a7 -mfpu=$(MFPU) -mfloat-abi=hard
 
 OPT ?= $(if $(filter debug,$(CONFIG)),-Og,-O2)
 # 下面几个用 := 而不是 ?=：环境里带了别的 CFLAGS/LDFLAGS（比如 conda 的 x86 参数）时不能被带偏。
@@ -40,7 +46,7 @@ CFLAGS_COMMON := $(ARCH_FLAGS) $(DEVICE_CFLAGS) -DFREERTOS_ENABLE=$(FREERTOS_ENA
                  -std=$(CSTD) -g -Wall -Wno-unused-function \
                  -ffunction-sections -fdata-sections -MMD -MP
 CFLAGS := $(CFLAGS_COMMON) $(OPT) $(CFLAGS_EXTRA)
-ASFLAGS := -mcpu=cortex-a7 -mfpu=$(MFPU) -g -x assembler-with-cpp -MMD -MP \
+ASFLAGS := $(AS_ARCH_FLAGS) -g -x assembler-with-cpp -MMD -MP \
            $(DEVICE_CFLAGS) -DFREERTOS_ENABLE=$(FREERTOS_ENABLE)
 LDFLAGS := -nostartfiles -T $(LDSCRIPT) -Wl,-Map,$(BUILD)/$(TARGET).map -Wl,--gc-sections -Wl,--print-memory-usage
 

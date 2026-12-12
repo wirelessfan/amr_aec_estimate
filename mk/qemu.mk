@@ -8,9 +8,15 @@ ifeq ($(wildcard $(QEMU_SYSTEM_ARM)),)
   QEMU_SYSTEM_ARM := qemu-system-arm$(EXE)
 endif
 
-QEMU_MACHINE ?= virt
-QEMU_CPU ?= cortex-a7
-QEMU_MEMORY ?= 64M
+ifeq ($(DEVICE),mps2_an386)
+  QEMU_MACHINE ?= mps2-an386
+  QEMU_CPU ?= cortex-m4
+  QEMU_MEMORY ?=
+else
+  QEMU_MACHINE ?= virt
+  QEMU_CPU ?= cortex-a7
+  QEMU_MEMORY ?= 64M
+endif
 QEMU_TIMEOUT ?= 20
 
 # -nic none：virt 默认建一块 virtio 网卡，并要加载 share/ 里的 efi-virtio.rom（最小包里没带）。
@@ -18,7 +24,7 @@ QEMU_TIMEOUT ?= 20
 # semihosting：guest 用 SYS_EXIT 结束 QEMU，并用它读写宿主机文件（测试矢量）
 QEMU_FLAGS ?= -nographic -monitor none -nic none -semihosting-config enable=on
 
-QEMU := $(QEMU_SYSTEM_ARM) -M $(QEMU_MACHINE) -cpu $(QEMU_CPU) -m $(QEMU_MEMORY) $(QEMU_FLAGS)
+QEMU := $(QEMU_SYSTEM_ARM) -M $(QEMU_MACHINE) -cpu $(QEMU_CPU) $(if $(QEMU_MEMORY),-m $(QEMU_MEMORY)) $(QEMU_FLAGS)
 # run-qemu.sh 从环境变量读参数。用 make 的 export 传，不写在命令行里：
 # 某些 make / sh 组合（msys2 的 make 配 Git Bash）会把 VAR=value cmd 形式的引号传坏。
 export QEMU_SYSTEM_ARM QEMU_MACHINE QEMU_CPU QEMU_MEMORY QEMU_FLAGS QEMU_TIMEOUT

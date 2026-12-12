@@ -17,7 +17,9 @@ History:
  *   ARM   : svc #0x123456
  *   Thumb : svc #0xAB       （bkpt 0xAB 只在 M-profile 上有效，这里会变成 prefetch abort）
  */
-#if defined(__thumb__)
+#if defined(__ARM_ARCH_7EM__) || defined(__ARM_ARCH_7M__) || defined(__ARM_ARCH_6M__)
+#define SEMIHOST_TRAP            "bkpt 0xab"
+#elif defined(__thumb__)
 #define SEMIHOST_TRAP            "svc 0xab"
 #else
 #define SEMIHOST_TRAP            "svc 0x123456"
