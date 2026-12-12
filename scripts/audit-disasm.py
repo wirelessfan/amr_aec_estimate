@@ -143,7 +143,7 @@ def main():
         st = stats[name]
         state = "veneer" if VENEER.search(name) else state_of(st)
         print("%-32s %-6s %7d %6d %6d  %s" % (
-            name[:32], state, funcs[addr_of[name]][0] or st_bytes(name, st), st["neon"], st["vfp"],
+            name[:32], state, funcs[addr_of[name]][0] or (st["arm"] + st["thumb"]), st["neon"], st["vfp"],
             " ".join(sorted(st["soft"])) or "-"))
     hidden = len(order) - len(show)
     if hidden > 0:

@@ -1,8 +1,8 @@
 /***************************************************************************
 @(#)Copyright(C)2026,BlueWave Technology Co,. LTD.
 File name   : main.c
-Description : AMR-WB + AEC 评估工程 skeleton。确认在 QEMU virt（Cortex-A7）上能跑到
-              main、printf 可用、VFP/NEON 可用，然后带退出码退出。
+Description : AMR-NB / AMR-WB + AEC 评估工程入口。确认在 QEMU virt（Cortex-A7）上
+              基础环境、VFP/NEON、semihosting 以及 AMR-NB / AMR-WB 编解码自检通过。
 History:
 ***************************************************************************/
 
@@ -13,6 +13,7 @@ History:
 #include <arm_neon.h>
 
 #include "semihost.h"
+#include "test_amr.h"
 
 /* Makefile 传入：semihosting 文件自检用的文件和内容 */
 #ifndef SELFTEST_FILE
@@ -220,6 +221,11 @@ int main(void)
     else
     {
         printf("[amr_aec] file    : read %s via semihosting -> ok\r\n", SELFTEST_FILE);
+    }
+
+    if (test_amr_run() != 0)
+    {
+        rc = 1;
     }
 
     printf("[amr_aec] done, exit code %d\r\n", rc);

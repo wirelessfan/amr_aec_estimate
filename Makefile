@@ -1,7 +1,6 @@
 # =============================================================================
 # amr_aec_estimate
 # Cortex-A7（Thumb-2 + VFP/NEON）上 AMR-WB + AEC 的方案与消耗评估。
-# 当前是最小 skeleton：QEMU virt 裸机，跑到 main 并 printf。
 #
 #   make setup     拉取工具链和 qemu-system-arm 到 tools/（每台机器一次）
 #   make           编译 build/<CONFIG>/amr_aec.elf（CONFIG 默认 release）
@@ -39,6 +38,7 @@ endif
 -include $(TOP)/local.mk
 include $(TOP)/mk/toolchain.mk
 include $(TOP)/mk/qemu.mk
+include $(TOP)/mk/amr.mk
 
 Q := @
 ifeq ($(V),1)
@@ -53,7 +53,9 @@ PYTHON ?= $(shell for p in python3 python py; do if $$p -c 'import sys; sys.exit
 C_SRCS := $(wildcard $(SRC)/*.c) $(wildcard $(SRC)/*/*.c)
 ASM_SRCS := $(SRC)/startup.S
 OBJS := $(patsubst $(SRC)/%,$(BUILD)/%,$(C_SRCS:.c=.o) $(ASM_SRCS:.S=.o))
-DEPS := $(OBJS:.o=.d)
+DEPS := $(OBJS:.o=.d) $(AMR_DEPS)
+
+CFLAGS += $(AMR_PUBLIC_INC) -I$(SRC)/test
 
 ELF := $(BUILD)/$(TARGET).elf
 BIN := $(BUILD)/$(TARGET).bin
@@ -90,9 +92,9 @@ $(BUILD)/%.o: $(SRC)/%.S | toolcheck
 	@mkdir -p $(dir $@)
 	$(Q)$(CC) $(ASFLAGS) -c $< -o $@
 
-$(ELF): $(OBJS) $(LDSCRIPT) | toolcheck
+$(ELF): $(OBJS) $(AMR_LINK_OBJS) $(LDSCRIPT) | toolcheck
 	@echo "  LD      $@"
-	$(Q)$(CC) $(ARCH_FLAGS) $(OBJS) $(LDFLAGS) $(LIBS) -o $@
+	$(Q)$(CC) $(ARCH_FLAGS) $(OBJS) $(AMR_LINK_OBJS) $(LDFLAGS) $(LIBS) -o $@
 	$(Q)$(SIZE) $@
 
 $(BIN): $(ELF) | toolcheck
