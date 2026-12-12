@@ -1,0 +1,45 @@
+# arm-none-eabi 工具链定位与 Cortex-A7 编译参数。
+#
+# 查找顺序：make TOOLCHAIN_ROOT=... / 环境变量 → local.mk → tools/gcc-arm-none-eabi（make setup 安装）→ PATH
+
+TOOLCHAIN_ROOT ?= $(TOP)/tools/gcc-arm-none-eabi
+
+ifeq ($(wildcard $(TOOLCHAIN_ROOT)/bin/arm-none-eabi-gcc*),)
+  TOOLCHAIN_ROOT :=
+endif
+
+GCC_PREFIX := $(if $(TOOLCHAIN_ROOT),$(TOOLCHAIN_ROOT)/bin/arm-none-eabi-,arm-none-eabi-)
+CC      := $(GCC_PREFIX)gcc$(EXE)
+CXX     := $(GCC_PREFIX)g++$(EXE)
+OBJDUMP := $(GCC_PREFIX)objdump$(EXE)
+OBJCOPY := $(GCC_PREFIX)objcopy$(EXE)
+SIZE    := $(GCC_PREFIX)size$(EXE)
+NM      := $(GCC_PREFIX)nm$(EXE)
+
+# ---------------------------------------------------------------------------
+# 目标参数。与 freertos_bw 的 cortex_a7.cmake 相比只有 -marm 换成 -mthumb。
+#
+# MFPU=neon        与产品固件一致（VFPv3 + NEON，不生成 vfma）
+# MFPU=neon-vfpv4  Cortex-A7 的真实 FPU（VFPv4），会用上 vfma.f32 / q 寄存器
+# 换 MFPU 后 gcc 选到的还是同一个 multilib（thumb/v7-a+simd/hard）。
+# ---------------------------------------------------------------------------
+MFPU ?= neon
+CSTD ?= gnu99
+CFLAGS_EXTRA ?=
+
+ARCH_FLAGS := -mthumb -mcpu=cortex-a7 -mtune=cortex-a7 -mfpu=$(MFPU) -mfloat-abi=hard
+
+OPT ?= $(if $(filter debug,$(CONFIG)),-Og,-O2)
+# 下面几个用 := 而不是 ?=：环境里带了别的 CFLAGS/LDFLAGS（比如 conda 的 x86 参数）时不能被带偏。
+# 要加参数用 CFLAGS_EXTRA，要整体替换用命令行 make CFLAGS=...
+CFLAGS_COMMON := $(ARCH_FLAGS) -std=$(CSTD) -g -Wall -Wno-unused-function \
+                 -ffunction-sections -fdata-sections -MMD -MP
+CFLAGS := $(CFLAGS_COMMON) $(OPT) $(CFLAGS_EXTRA)
+ASFLAGS := -mcpu=cortex-a7 -mfpu=$(MFPU) -g -x assembler-with-cpp -MMD -MP
+LDFLAGS := -nostartfiles -T $(LDSCRIPT) -Wl,-Map,$(BUILD)/$(TARGET).map -Wl,--gc-sections -Wl,--print-memory-usage
+
+# newlib：nano 版 libc（产品固件同款）。nano 的 printf 默认不支持 %f，
+# PRINTF_FLOAT=1 链接 _printf_float 把浮点格式化加回来。
+SPECS ?= --specs=nano.specs --specs=nosys.specs
+PRINTF_FLOAT ?= 1
+LIBS := $(SPECS) -lm $(if $(filter-out 0,$(PRINTF_FLOAT)),-u _printf_float,)

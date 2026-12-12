@@ -1,0 +1,14 @@
+# 构建产物
+build/
+
+# make setup 安装的工具链和 QEMU；dist/ 是要上传到 Releases 的最小包
+tools/
+dist/
+
+# 本机覆盖（工具链路径等），不入库
+local.mk
+
+*.o
+*.d
+*.map
+*.lst

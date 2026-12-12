@@ -1,0 +1,228 @@
+/***************************************************************************
+@(#)Copyright(C)2026,BlueWave Technology Co,. LTD.
+File name   : main.c
+Description : AMR-WB + AEC 评估工程 skeleton。确认在 QEMU virt（Cortex-A7）上能跑到
+              main、printf 可用、VFP/NEON 可用，然后带退出码退出。
+History:
+***************************************************************************/
+
+#include <stdio.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+#include <arm_neon.h>
+
+#include "semihost.h"
+
+/* Makefile 传入：semihosting 文件自检用的文件和内容 */
+#ifndef SELFTEST_FILE
+#define SELFTEST_FILE           "build/release/selftest.txt"
+#define SELFTEST_TEXT           "amr_aec-semihosting-selftest-0123456789"
+#endif
+
+#if defined(__thumb__)
+#define IS_THUMB                1
+#else
+#define IS_THUMB                0
+#endif
+
+#if defined(__ARM_NEON__)
+#define IS_NEON                 1
+#else
+#define IS_NEON                 0
+#endif
+
+#if defined(__ARM_FEATURE_FMA)
+#define HAS_FMA                 1
+#else
+#define HAS_FMA                 0
+#endif
+
+/* 点积的两个版本：标量走 VFP，NEON 走向量。给 make audit 当对照样本。 */
+#define DOT_LEN                 8
+
+static float dot_scalar(const float *a, const float *b, int n)
+{
+    float acc = 0.0f;
+    int i;
+
+    for (i = 0; i < n; i++)
+    {
+        acc += a[i] * b[i];
+    }
+
+    return acc;
+}
+
+static float dot_neon(const float *a, const float *b, int n)
+{
+    float32x4_t acc = vdupq_n_f32(0.0f);
+    float32x2_t sum;
+    int i;
+
+    for (i = 0; (i + 4) <= n; i += 4)
+    {
+        acc = vmlaq_f32(acc, vld1q_f32(&a[i]), vld1q_f32(&b[i]));
+    }
+    sum = vpadd_f32(vget_low_f32(acc), vget_high_f32(acc));
+
+    return vget_lane_f32(sum, 0) + vget_lane_f32(sum, 1);
+}
+
+static uint32_t cpsr_read(void)
+{
+    uint32_t value;
+
+    __asm__ volatile ("mrs %0, cpsr" : "=r"(value));
+
+    return value;
+}
+
+static uint32_t midr_read(void)
+{
+    uint32_t value;
+
+    __asm__ volatile ("mrc p15, 0, %0, c0, c0, 0" : "=r"(value));
+
+    return value;
+}
+
+static uint32_t far_read(int kind)
+{
+    uint32_t value = 0u;
+
+    if (kind == 4)
+    {
+        __asm__ volatile ("mrc p15, 0, %0, c6, c0, 0" : "=r"(value));    /* DFAR */
+    }
+    else if (kind == 3)
+    {
+        __asm__ volatile ("mrc p15, 0, %0, c6, c0, 4" : "=r"(value));    /* IFAR */
+    }
+
+    return value;
+}
+
+/* 经 semihosting 读宿主机文件（Makefile 生成的 selftest.txt）。以后喂测试矢量走同一条路。 */
+static int check_file_io(void)
+{
+    static const char expect[] = SELFTEST_TEXT "\n";
+    char buf[sizeof(expect) + 1];
+    FILE *fp;
+    long size = -1;
+    size_t n = 0;
+
+    fp = fopen(SELFTEST_FILE, "rb");
+    if (fp != NULL)
+    {
+        fseek(fp, 0, SEEK_END);
+        size = ftell(fp);
+        rewind(fp);
+        n = fread(buf, 1u, sizeof(buf), fp);
+        fclose(fp);
+    }
+    if ((size != (long)(sizeof(expect) - 1u)) || (n != sizeof(expect) - 1u) ||
+        (memcmp(buf, expect, n) != 0))
+    {
+        return 1;
+    }
+
+    return 0;
+}
+
+/* 异常向量入口（startup.S）：r0=异常号 r1=LR_mode r2=SPSR_mode */
+void exception_handler(unsigned kind, unsigned lr, unsigned spsr)
+{
+    static volatile uint32_t s_depth;
+    static const char *const names[] =
+    {
+        "?", "undefined instruction", "svc", "prefetch abort",
+        "data abort", "hyp/reserved", "irq", "fiq"
+    };
+
+    if (s_depth++ != 0u)
+    {
+        /* 退出路径上再出异常，多半是 semihosting 没使能 */
+        printf("\r\nexception while exiting: QEMU 需要 -semihosting-config enable=on\r\n");
+        for (;;)
+        {
+            __asm__ volatile ("wfi");
+        }
+    }
+
+    printf("\r\n!!! exception: %s, LR=0x%08x, SPSR=0x%08x, FAR=0x%08x\r\n",
+           (kind < 8u) ? names[kind] : names[0], (unsigned int)lr, (unsigned int)spsr,
+           (unsigned int)far_read((int)kind));
+    fflush(stdout);
+    exit(2);
+}
+
+int main(void)
+{
+    static float s_a[DOT_LEN];
+    static float s_b[DOT_LEN];
+    /* volatile：挡住编译期常量折叠，保证点积真的在目标板上算 */
+    static volatile uint32_t s_seed;
+    float expect = 0.0f;
+    float got_scalar;
+    float got_neon;
+    uint32_t cpsr = cpsr_read();
+    uint32_t midr = midr_read();
+    int rc = 0;
+    int i;
+    void *mem;
+
+    for (i = 0; i < DOT_LEN; i++)
+    {
+        s_a[i] = (float)(i + 1 + (int)s_seed);
+        s_b[i] = (float)(2 * (i + 1) + (int)s_seed);
+        expect += s_a[i] * s_b[i];
+    }
+    got_scalar = dot_scalar(s_a, s_b, DOT_LEN);
+    got_neon = dot_neon(s_a, s_b, DOT_LEN);
+
+    printf("\r\n[amr_aec] hello from main: qemu-system-arm -M virt -cpu cortex-a7\r\n");
+    /* MRS 读 CPSR 时 T 位恒为 0（架构规定执行状态位不可读），Thumb/ARM 以 __thumb__ 为准 */
+    printf("[amr_aec] cpu     : MIDR=0x%08x r%dp%d, CPSR=0x%08x (%s)\r\n",
+           (unsigned int)midr, (int)((midr >> 20) & 0xfu), (int)((midr >> 4) & 0xfu), (unsigned int)cpsr,
+           ((cpsr & 0x1fu) == 0x13u) ? "SVC mode" : "other mode");
+    printf("[amr_aec] build   : gcc %s, thumb=%d neon=%d fma=%d\r\n",
+           __VERSION__, IS_THUMB, IS_NEON, HAS_FMA);
+
+    /* %f 在 nano.specs 下要链接 _printf_float */
+    printf("[amr_aec] printf  : int=%d hex=0x%08x str=%s float=%f (expect 1.500000)\r\n",
+           -1234, 0x40000000u, "ok", (double)1.5f);
+
+    printf("[amr_aec] dot     : scalar=%.3f neon=%.3f expect=%.3f\r\n",
+           (double)got_scalar, (double)got_neon, (double)expect);
+    if ((got_scalar != expect) || (got_neon != expect))
+    {
+        rc = 1;
+    }
+
+    mem = malloc(4096u);
+    printf("[amr_aec] heap    : malloc(4096) -> %s\r\n", (mem != NULL) ? "ok" : "FAILED");
+    if (mem == NULL)
+    {
+        rc = 1;
+    }
+    free(mem);
+
+    printf("[amr_aec] clock   : semihost SYS_CLOCK = %ld ms\r\n", semihost_clock_ms());
+
+    /* 文件自检失败多半是没开 semihosting，或不在仓库根目录运行 QEMU */
+    if (check_file_io() != 0)
+    {
+        printf("[amr_aec] file    : read %s via semihosting -> FAILED"
+               "（QEMU 要带 -semihosting-config enable=on，且在仓库根目录运行）\r\n", SELFTEST_FILE);
+        rc = 1;
+    }
+    else
+    {
+        printf("[amr_aec] file    : read %s via semihosting -> ok\r\n", SELFTEST_FILE);
+    }
+
+    printf("[amr_aec] done, exit code %d\r\n", rc);
+
+    return rc;
+}
