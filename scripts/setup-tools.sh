@@ -104,6 +104,6 @@ tools/qemu/bin/qemu-system-arm$EXE --version | head -n 1
 
 if [ "$host" = linux-x64 ] && command -v python3 >/dev/null 2>&1; then
     echo
-    # 只是信息性的 glibc 需求报告，失败不影响安装
-    python3 scripts/elf-deps.py tools/ || echo "[setup] 提示：elf-deps.py 没跑成功，不影响使用"
+    # 只是信息性的 glibc 需求报告，失败或超时都不影响安装
+    timeout 30 python3 scripts/elf-deps.py tools/ || echo "[setup] 提示：elf-deps.py 没跑成功，不影响使用"
 fi

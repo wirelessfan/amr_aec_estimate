@@ -26,6 +26,7 @@ SHT_DYNAMIC = 6
 SHT_GNU_VERNEED = 0x6ffffffe
 DT_NULL, DT_NEEDED, DT_SONAME, DT_RPATH, DT_RUNPATH = 0, 1, 14, 15, 29
 PT_INTERP = 3
+MAX_VERSION_ENTRIES = 4096
 
 # glibc 系统自带的库：不要求包里自带
 SYSTEM_LIBS = {
@@ -101,25 +102,30 @@ def parse_elf(buf):
 
     verneed = next((s for s in sections if s[1] == SHT_GNU_VERNEED), None)
     if verneed is not None:
-        # vn_aux / vn_next / vna_next 都是相对 Verneed 节起点的偏移
+        # vn_next 相对本 Verneed 项起点，vn_aux / vna_next 相对 Vernaux 所在的位置
         base, size = verneed[4], verneed[5]
         entry = 0
-        while entry < size:
+        for _ in range(MAX_VERSION_ENTRIES):            # 数据异常时兜底，不让循环跑飞
+            if entry >= size:
+                break
             # Elf32_Verneed / Elf64_Verneed 布局相同
             _version, _count, _file, aux, nxt = struct.unpack_from(end + "HHIII", buf, base + entry)
             while aux:
                 # Elf32_Vernaux / Elf64_Vernaux 布局相同
-                _hash, _flags, _other, name, nxt_aux = struct.unpack_from(end + "IHHII", buf, base + aux)
+                _hash, _flags, _other, name, nxt_aux = struct.unpack_from(end + "IHHII", buf, base + entry + aux)
                 version = string_of(dynstr, name)
                 if version.startswith("GLIBC_"):
+                    # 普通版本号是 2.14 / 2.2.5 这种纯数字；GLIBC_PRIVATE 是 glibc 内部接口
                     parts = version[6:].split(".")
-                    if len(parts) == 2 and all(p.isdigit() for p in parts):
-                        ver = (int(parts[0]), int(parts[1]))
+                    if all(p.isdigit() for p in parts):
+                        ver = tuple(int(p) for p in parts)
                         if ver > info["glibc"]:
                             info["glibc"] = ver
                     else:
-                        info["private"].append(version)    # 例如 GLIBC_PRIVATE：绑定特定 glibc
-                aux = nxt_aux
+                        info["private"].append(version)
+                if nxt_aux == 0:
+                    break
+                aux += nxt_aux
             if nxt == 0:
                 break
             entry += nxt
@@ -163,13 +169,16 @@ def main():
     ap.add_argument("--verbose", action="store_true", help="列出每个 ELF")
     ap.add_argument("paths", nargs="+", help="ELF、目录或归档")
     args = ap.parse_args()
-    want = tuple(int(x) for x in args.glibc.split(".")[:2])
+    want = tuple(int(x) for x in args.glibc.split("."))
+
+    def glibc_name(ver):
+        return "GLIBC_" + ".".join(str(v) for v in ver) if ver != (0, 0) else "-"
 
     nelf = 0
     provided = set()
     needed = {}          # 库名 -> 依赖它的 ELF 名集合
+    private = {}         # 版本串（如 GLIBC_PRIVATE）-> 依赖它的 ELF 名集合
     max_glibc, max_name = (0, 0), ""
-    private = set()
 
     for path in args.paths:
         for name, buf in iter_files(path):
@@ -183,22 +192,22 @@ def main():
             if info["soname"]:
                 provided.add(info["soname"])
             for lib in info["needed"]:
-                needed.setdefault(lib, set()).add(name)
-            private.update(info["private"])
+                needed.setdefault(lib, set()).add(os.path.basename(name))
+            for version in info["private"]:
+                private.setdefault(version, set()).add(os.path.basename(name))
             if info["glibc"] > max_glibc:
-                max_glibc, max_name = info["glibc"], name
+                max_glibc, max_name = info["glibc"], os.path.basename(name)
             if args.verbose:
                 print("%s\n    needed: %s\n    rpath: %s    glibc: %s" % (
-                    name, " ".join(info["needed"]) or "(static)", info["rpath"] or "-",
-                    "GLIBC_%d.%d" % info["glibc"] if info["glibc"] != (0, 0) else "-"))
+                    name, " ".join(info["needed"]) or "(static)", info["rpath"] or "-", glibc_name(info["glibc"])))
 
     system = sorted(lib for lib in needed if lib in SYSTEM_LIBS)
     bundled = sorted(lib for lib in needed if lib not in SYSTEM_LIBS and lib in provided)
     missing = sorted(lib for lib in needed if lib not in SYSTEM_LIBS and lib not in provided)
 
     print("ELF 数量        : %d" % nelf)
-    print("最高 glibc 需求 : %s（%s）" % ("GLIBC_%d.%d" % max_glibc if max_glibc != (0, 0) else "-", max_name))
-    print("目标 glibc      : GLIBC_%d.%d" % want)
+    print("最高 glibc 需求 : %s（%s）" % (glibc_name(max_glibc), max_name))
+    print("目标 glibc      : GLIBC_%s" % args.glibc)
     print("系统库          : %s" % (" ".join(system) or "无"))
     print("包内自带        : %d 个" % len(bundled))
     if missing:
@@ -207,10 +216,11 @@ def main():
             print("    %-28s <- %s" % (lib, ", ".join(sorted(needed[lib]))))
     else:
         print("缺的库          : 无")
-    if private:
-        print("注意            : 依赖 %s，只能在特定 glibc 版本上运行" % " ".join(sorted(private)))
+    for version, names in sorted(private.items()):
+        print("注意            : %s 依赖 %s（glibc 内部接口，换 glibc 大版本时要重新确认）"
+              % (", ".join(sorted(names)), version))
 
-    ok = max_glibc <= want and not missing and not private
+    ok = max_glibc <= want and not missing
     print("结论            : %s" % ("OK，可以在 glibc %s 上运行" % args.glibc if ok else "不满足"))
 
     return 0 if ok else 1
