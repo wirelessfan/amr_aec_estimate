@@ -56,6 +56,9 @@ Windows 上的 `make`：用 `mingw32-make`（freertos_bw 的工具链目录里�
 | `QEMU_TIMEOUT` | `20` | guest 多久没退出算失败（秒） |
 | `V=1` | `0` | 打印完整命令 |
 
+改了 `MFPU`、`OPT`、`CFLAGS_EXTRA` 或模块开关再 `make`，会自动整体重编（`build/<CONFIG>/.flags`
+记着上次用的参数），不用先 `make clean`。
+
 ## 运行输出
 
 ```text
@@ -102,13 +105,22 @@ tools/              make setup 安装出来的工具链和 QEMU（不入库）
 
 | 包 | 来源 | 压缩后 | 最高 glibc 需求 |
 | --- | --- | --- | --- |
-| `gcc-arm-none-eabi-10.3.1-v7-a-simd-hard-linux-x64.tar.xz` | Arm 官方 GNU Arm Embedded 10.3-2021.10（与 freertos_bw 同版本） | 16.9 MB | GLIBC_2.14 |
+| `gcc-arm-none-eabi-10.3.1-cortex-a7-hard-linux-x64.tar.xz` | Arm 官方 GNU Arm Embedded 10.3-2021.10（与 freertos_bw 同版本） | 17.0 MB | GLIBC_2.14 |
 | `qemu-system-arm-9.2.4-linux-x64.tar.xz` | xPack QEMU Arm 9.2.4-1 | 10.1 MB | GLIBC_2.28 |
 
 工具链保留了 gcc / g++ / binutils（含 objdump、readelf、nm、size）、LTO、newlib 头文件和
-**一个** multilib（`thumb/v7-a+simd/hard`：`-mthumb`/`-marm` 配 `-mfpu=neon` 或
-`neon-vfpv4`、`-mfloat-abi=hard` 都落在这里）。去掉了 gdb（依赖 `libncurses.so.5`，Debian 12
-上没有）、文档和其余 20 多个 multilib。要别的 multilib 或软浮点 ABI，需要重新打包。
+`-mcpu=cortex-a7 -mfloat-abi=hard` 用到的**两个** multilib。`-mthumb` / `-marm` 不影响选哪个目录，
+由 `-mfpu` 决定（gcc 10.3.1 实测）：
+
+| 编译参数 | gcc 选中的 multilib | 包里 |
+| --- | --- | --- |
+| `-mfpu=neon -mfloat-abi=hard` | `thumb/v7-a+simd/hard` | 有（`make` 默认） |
+| `-mfpu=neon-vfpv4 -mfloat-abi=hard` | `thumb/v7ve+simd/hard` | 有（`make MFPU=neon-vfpv4`） |
+| `-mfpu=neon -mfloat-abi=softfp` | `thumb/v7-a+simd/softfp` | 没有 |
+| `-mfloat-abi=soft` | `thumb/v7-a/nofp` | 没有 |
+
+去掉了 gdb（依赖 `libncurses.so.5`，Debian 12 上没有）、文档和其余 multilib。
+要 softfp / soft 的库，需要用 `pack-tools.py --multilib <目录>` 重新打包。
 
 QEMU 只留了 `qemu-system-arm` 和它自带的私有库（`libexec/`，RPATH 指向），无界面运行，
 支持 `-M virt -cpu cortex-a7 -nographic`。
@@ -131,16 +143,16 @@ Linux 的包。打包会校验内容总字节数、关键文件哈希、链接�
 
 | 环境 | 结果 |
 | --- | --- |
-| Windows + Git Bash（`mingw32-make`），裁剪后的 Windows 包 | `make check` 通过 |
-| Ubuntu 22.04 x86_64（glibc 2.35），仓库自带的 Linux 包 | `make setup` + `make check` 通过 |
-| Debian 12（Gemini 沙箱） | 待实测 |
+| Windows + Git Bash（`mingw32-make`），裁剪后的 Windows 包 | `make check`、`make MFPU=neon-vfpv4 check` 通过 |
+| Ubuntu 22.04 x86_64（glibc 2.35），仓库自带的 Linux 包 | `make setup` 后 `make check`、`make MFPU=neon-vfpv4 check` 通过 |
+| Debian 12（Gemini 沙箱，glibc 2.36） | 单 multilib 的旧包 `make check` 实测通过（Gemini 报告）；带 `neon-vfpv4` multilib 的当前包待重跑 |
 
 QEMU 包里自带的 `libresolv-2.28.so` 依赖 glibc 的内部接口（`GLIBC_PRIVATE`），这是换 glibc
-版本时唯一的风险点，在 Ubuntu 22.04 上实跑没有问题。
+版本时唯一的风险点，在 Ubuntu 22.04 和 Debian 12 上实跑都没有问题。
 
 ## 限制
 
 - QEMU 是功能级仿真，不做周期精确。`make run` 的时间、`SYS_CLOCK` 都不能当作目标板周期数。
 - 反汇编审计只看静态指令，不是运行时统计。
 - `MFPU` 默认 `neon`。Cortex-A7 硬件其实是 VFPv4，`make MFPU=neon-vfpv4` 会生成 `vfma`，
-  评估 NEON 收益时建议两种都跑一下。
+  评估 NEON 收益时建议两种都跑一下。只有用到浮点的代码才有区别，纯定点代码两种构建基本相同。
