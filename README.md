@@ -127,6 +127,17 @@ python3 scripts/pack-tools.py all <官方包目录> dist
 裁剪脚本是归档到归档处理，symlink / hardlink / 可执行位原样保留，在 Windows 上也能生成
 Linux 的包。打包会校验内容总字节数、关键文件哈希、链接目标和必需文件。
 
+## 验证情况
+
+| 环境 | 结果 |
+| --- | --- |
+| Windows + Git Bash（`mingw32-make`），裁剪后的 Windows 包 | `make check` 通过 |
+| Ubuntu 22.04 x86_64（glibc 2.35），仓库自带的 Linux 包 | `make setup` + `make check` 通过 |
+| Debian 12（Gemini 沙箱） | 待实测 |
+
+QEMU 包里自带的 `libresolv-2.28.so` 依赖 glibc 的内部接口（`GLIBC_PRIVATE`），这是换 glibc
+版本时唯一的风险点，在 Ubuntu 22.04 上实跑没有问题。
+
 ## 限制
 
 - QEMU 是功能级仿真，不做周期精确。`make run` 的时间、`SYS_CLOCK` 都不能当作目标板周期数。
