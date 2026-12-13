@@ -50,7 +50,7 @@ AMRWB_ENC_INC := \
 
 # Pure C compile flags for upstream codecs (disable noisy upstream warnings)
 AMR_CM4_DSP_EN := $(if $(filter 1,$(CMSIS_DSP)),$(if $(filter cortex-m4,$(TARGET_ARCH)),1,),)
-AMR_C_FLAGS := $(if $(filter cortex-m4,$(TARGET_ARCH)),,-mno-unaligned-access) $(ARCH_FLAGS) -std=c99 -g -w -ffunction-sections -fdata-sections -MMD -MP $(OPT) $(CFLAGS_EXTRA) $(if $(filter 1,$(AMR_NEON)),-DAMR_NEON=1,) $(if $(AMR_CM4_DSP_EN),-DAMR_CM4_DSP=1,)
+AMR_C_FLAGS := $(if $(filter cortex-m4 riscv32,$(TARGET_ARCH)),,-mno-unaligned-access) $(ARCH_FLAGS) -std=c99 -g -w -ffunction-sections -fdata-sections -MMD -MP $(OPT) $(CFLAGS_EXTRA) $(if $(filter 1,$(AMR_NEON)),-DAMR_NEON=1,) $(if $(AMR_CM4_DSP_EN),-DAMR_CM4_DSP=1,)
 
 AMRNB_SRCS := \
     $(SRC)/amr/opencore-amr/amrnb/wrapper.cpp \

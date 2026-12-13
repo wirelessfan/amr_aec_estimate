@@ -16,7 +16,24 @@
 #include "enc_if.h"
 #endif
 
-#if defined(__ARM_ARCH_7EM__) || defined(__ARM_ARCH_7M__)
+#if defined(__riscv)
+const char *cycle_bench_source_name(void) { return "CSR->mcycle"; }
+uint32_t    cycle_bench_target_mhz(void)  { return 400u; }
+
+uint32_t cycle_bench_read(void) {
+    uint32_t c;
+    __asm__ volatile ("rdcycle %0" : "=r"(c));
+    return c;
+}
+
+static uint32_t cycle_bench_elapsed(uint32_t t0, uint32_t t1) {
+    return (t1 - t0);
+}
+
+static void cycle_counter_enable(void) {
+    /* mcycle is always enabled in M-mode on QEMU virt rv32 */
+}
+#elif defined(__ARM_ARCH_7EM__) || defined(__ARM_ARCH_7M__)
 
 #define COREDEBUG_DEMCR   (*(volatile uint32_t *)0xE000EDFCu)
 #define DWT_CTRL          (*(volatile uint32_t *)0xE0001000u)

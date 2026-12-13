@@ -29,6 +29,11 @@ else ifeq ($(DEVICE),mps2_an386)
   DEVICE_CFLAGS := -DDEVICE_MPS2_AN386=1
   LDSCRIPT := $(TOP)/ld/mps2-an386-cm4.ld
   STARTUP_ASM := $(SRC)/startup_cm4.S
+else ifeq ($(DEVICE),riscv32_d25f)
+  TARGET_ARCH := riscv32
+  DEVICE_CFLAGS := -DDEVICE_RISCV32_D25F=1
+  LDSCRIPT := $(TOP)/ld/qemu-virt-rv32.ld
+  STARTUP_ASM :=
 else ifeq ($(DEVICE),u560)
   TARGET_ARCH := cortex-a7
   DEVICE_CFLAGS := -DDEVICE_U560=1
@@ -45,5 +50,5 @@ else ifeq ($(DEVICE),u560)
     $(error DEVICE=u560 is not ported yet: need ld/u560-ca7.ld and src/startup_u560.S (see mk/device.mk))
   endif
 else
-  $(error DEVICE must be qemu_virt, mps2_an386, or u560)
+  $(error DEVICE must be qemu_virt, mps2_an386, riscv32_d25f, or u560)
 endif

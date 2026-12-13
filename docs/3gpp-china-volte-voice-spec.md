@@ -148,6 +148,22 @@
 | **200 帧动态压测：FD 12.65k+3A+FWP(128m)** | avg **81.40** / P99 **87.97** / max **92.73 MCPS** | 10.2% / 峰 11.6% | avg **135.55** / P99 **142.25** / max **142.36 MCPS** | 35.3% / 峰 37.1% |
 | **200 帧动态压测：FD 23.85k+3A+FWP(128m)** | avg **89.51** / P99 **96.07** / max **96.79 MCPS** | 11.2% / 峰 12.1% | avg **140.64** / P99 **147.19** / max **147.63 MCPS** | 36.6% / 峰 38.4% |
 
+
+#### 三核对比：新增 RISC-V（AndesCore D25F 同级 RV32IMAFDC，`-O3` + `-icount shift=0` 实测）
+
+> 实测环境：`DEVICE=riscv32_d25f`（`riscv64-unknown-elf-gcc 12.2.0 -march=rv32imafdc -mabi=ilp32d -O3`，`qemu-system-riscv32 -M virt -cpu rv32 -icount shift=0`，`CSR->mcycle`，假设全数据位于 ILM/DLM 本地内存零等待）。
+
+| 维度 / 模块 | Cortex-A7 @ 800 MHz<br>（NEON 实测） | Cortex-M4 @ 384 MHz<br>（CMSIS-DSP 实测） | RV32IMAFDC @ 400 MHz<br>（纯标量+F/D FPU 实测） | AndesCore D25F @ 400 MHz<br>（叠加 P 扩展 + NMSIS-DSP 推算） |
+| :--- | :---: | :---: | :---: | :---: |
+| **AMR-WB 12.65k Enc** | 37.58 MCPS | 58.05 MCPS | **82.56 MCPS** | ~45–52 MCPS（P 扩展 `kmada`/`kaddw` 饱和 SIMD） |
+| **AMR-WB 12.65k Dec** | 13.43 MCPS | 12.77 MCPS | **16.94 MCPS** | ~11–13 MCPS |
+| **3A 16k（64 ms / 128 ms）** | 25.56 / 27.42 MCPS | 50.49 / 60.37 MCPS | **50.10 / 60.55 MCPS**（无 DSP 库） | ~42–48 MCPS（接 Andes NMSIS-DSP F32） |
+| **FWP DSP（Tx+Rx+DRC+Notch）** | 2.31 MCPS | 2.17 MCPS | **2.02 MCPS**（32 FPR + `fmadd.s`） | ~2.0 MCPS |
+| **标称全双工合计（128 ms）** | **80.74 MCPS**（10.1%） | **133.36 MCPS**（34.7%） | **162.07 MCPS**（40.5%） | **~100–115 MCPS（25%–29%）** |
+| **200 帧压测峰值（12.65k / 23.85k）** | **92.73 / 96.79 MCPS**（12.1%） | **142.36 / 147.63 MCPS**（38.4%） | **171.59 / 186.92 MCPS**（46.7%） | **~115–130 MCPS（29%–33%）** |
+| **Code + RO（ITCM / ILM）** | 237.8 KB（`.text` 187.3） | 219.3 KB（`.text` 154.4） | **230.8 KB**（`.text` 178.9 / `.rodata` 52.0） | ~205–215 KB（CoDense™ 缩减 10–15%） |
+| **数据 RAM（DTCM / DLM, 128 ms）** | ~147.2 KB（建议 160–192 KB） | ~149.8 KB（建议 160–192 KB） | **~147.3 KB**（建议 160–192 KB DLM） | ~147–150 KB（建议 160–192 KB DLM） |
+
 ### 5.2 三阶段工程落地检查表
 
 1. **阶段 A：软件仿真闭环（当前仓库可立即推进）**

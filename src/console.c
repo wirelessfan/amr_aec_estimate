@@ -1,3 +1,4 @@
+#if !defined(__riscv)
 /***************************************************************************
 @(#)Copyright(C)2026,BlueWave Technology Co,. LTD.
 File name   : console.c
@@ -60,4 +61,6 @@ void console_putc(int ch)
     }
     mmio_write(PL011_BASE + PL011_DR, (uint32_t)(uint8_t)ch);
 }
+#endif
+
 #endif

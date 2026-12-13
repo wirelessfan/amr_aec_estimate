@@ -8,7 +8,11 @@ ifeq ($(wildcard $(TOOLCHAIN_ROOT)/bin/arm-none-eabi-gcc*),)
   TOOLCHAIN_ROOT :=
 endif
 
-GCC_PREFIX := $(if $(TOOLCHAIN_ROOT),$(TOOLCHAIN_ROOT)/bin/arm-none-eabi-,arm-none-eabi-)
+ifeq ($(TARGET_ARCH),riscv32)
+  GCC_PREFIX := riscv64-unknown-elf-
+else
+  GCC_PREFIX := $(if $(TOOLCHAIN_ROOT),$(TOOLCHAIN_ROOT)/bin/arm-none-eabi-,arm-none-eabi-)
+endif
 CC      := $(GCC_PREFIX)gcc$(EXE)
 CXX     := $(GCC_PREFIX)g++$(EXE)
 OBJDUMP := $(GCC_PREFIX)objdump$(EXE)
@@ -24,7 +28,11 @@ NM      := $(GCC_PREFIX)nm$(EXE)
 # -mfpu 决定 gcc 选中的 multilib（-mthumb / -marm 不影响），两个包里都带：
 #   neon -> thumb/v7-a+simd/hard    neon-vfpv4 -> thumb/v7ve+simd/hard
 # ---------------------------------------------------------------------------
-ifeq ($(TARGET_ARCH),cortex-m4)
+ifeq ($(TARGET_ARCH),riscv32)
+  PICOLIBC_DIR ?= /tmp/rv32_picolibc/usr/lib/picolibc/riscv64-unknown-elf
+  ARCH_FLAGS := -march=rv32imafdc -mabi=ilp32d -isystem $(PICOLIBC_DIR)/include
+  AS_ARCH_FLAGS := -march=rv32imafdc -mabi=ilp32d
+else ifeq ($(TARGET_ARCH),cortex-m4)
   MFPU ?= fpv4-sp-d16
   ARCH_FLAGS := -mthumb -mcpu=cortex-m4 -mtune=cortex-m4 -mfpu=$(MFPU) -mfloat-abi=hard
   AS_ARCH_FLAGS := -mthumb -mcpu=cortex-m4 -mfpu=$(MFPU) -mfloat-abi=hard
@@ -53,9 +61,14 @@ LDFLAGS := -nostartfiles -T $(LDSCRIPT) -Wl,-Map,$(BUILD)/$(TARGET).map -Wl,--gc
 
 # newlib：nano 版 libc（产品固件同款）。nano 的 printf 默认不支持 %f，
 # PRINTF_FLOAT=1 链接 _printf_float 把浮点格式化加回来。
-SPECS ?= --specs=nano.specs --specs=nosys.specs
-PRINTF_FLOAT ?= 1
-LIBS := $(SPECS) -lm $(if $(filter-out 0,$(PRINTF_FLOAT)),-u _printf_float,)
+ifeq ($(TARGET_ARCH),riscv32)
+  LDFLAGS += -nostdlib -L$(PICOLIBC_DIR)/lib/rv32imafdc/ilp32d
+  LIBS := $(PICOLIBC_DIR)/lib/rv32imafdc/ilp32d/crt0-semihost.o -Wl,--start-group -lc -lm -lsemihost -lgcc -Wl,--end-group
+else
+  SPECS ?= --specs=nano.specs --specs=nosys.specs
+  PRINTF_FLOAT ?= 1
+  LIBS := $(SPECS) -lm $(if $(filter-out 0,$(PRINTF_FLOAT)),-u _printf_float,)
+endif
 
 # ---------------------------------------------------------------------------
 # 编译参数变了就整体重编。影响代码生成的变量做成一个指纹，存在 build/<CONFIG>/.flags 里；

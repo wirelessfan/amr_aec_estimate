@@ -94,7 +94,15 @@ static int32_t dot_dsp_q15(const int16_t *a, const int16_t *b, int n)
 }
 #endif
 
-#if defined(__ARM_ARCH_7EM__) || defined(__ARM_ARCH_7M__)
+#if defined(__riscv)
+static uint32_t cpsr_read(void) { return 0u; }
+static uint32_t midr_read(void) {
+    uint32_t v;
+    __asm__ volatile ("csrr %0, misa" : "=r"(v));
+    return v;
+}
+static uint32_t far_read(int kind) { (void)kind; return 0u; }
+#elif defined(__ARM_ARCH_7EM__) || defined(__ARM_ARCH_7M__)
 static uint32_t cpsr_read(void)
 {
     uint32_t value;
@@ -232,7 +240,11 @@ int app_run_tests(void)
     got_neon = got_scalar;
 #endif
 
-#if DEVICE_MPS2_AN386
+#if DEVICE_RISCV32_D25F
+    printf("\r\n[amr_aec] hello from main: qemu-system-riscv32 -M virt -cpu rv32 (AndesCore D25F-class RV32IMAFDC)\r\n");
+    (void)cpsr;
+    printf("[amr_aec] cpu     : MISA=0x%08x (RV32IMAFDC, 32 GPRs, HW F+D FPU)\r\n", (unsigned int)midr);
+#elif DEVICE_MPS2_AN386
     printf("\r\n[amr_aec] hello from main: qemu-system-arm -M mps2-an386 -cpu cortex-m4\r\n");
     printf("[amr_aec] cpu     : CPUID=0x%08x r%dp%d, xPSR=0x%08x (Thread mode)\r\n",
            (unsigned int)midr, (int)((midr >> 20) & 0xfu), (int)(midr & 0xfu), (unsigned int)cpsr);

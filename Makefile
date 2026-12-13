@@ -141,7 +141,9 @@ endif
 
 # 强制非语音目标文件仅用通用寄存器（禁止 -O2 memset/memcpy 展开或 -O3 自动向量化生成 NEON），
 # 同时保留与 -mfloat-abi=hard -mfpu=neon 完全一致的 ELF EABI 链接属性。
+ifneq ($(TARGET_ARCH),riscv32)
 $(NO_FPU_OBJS): CFLAGS += -mgeneral-regs-only
+endif
 
 audit-isolation: $(NO_FPU_OBJS)
 	@if [ -z "$(PYTHON)" ]; then echo "error: python 3.6+ not found"; exit 1; fi

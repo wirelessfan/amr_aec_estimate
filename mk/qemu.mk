@@ -8,7 +8,13 @@ ifeq ($(wildcard $(QEMU_SYSTEM_ARM)),)
   QEMU_SYSTEM_ARM := qemu-system-arm$(EXE)
 endif
 
-ifeq ($(DEVICE),mps2_an386)
+ifeq ($(DEVICE),riscv32_d25f)
+  QEMU_SYSTEM_ARM := qemu-system-riscv32
+  QEMU_MACHINE ?= virt
+  QEMU_CPU ?= rv32
+  QEMU_MEMORY ?= 64M
+  QEMU_BIOS_FLAGS := -bios none
+else ifeq ($(DEVICE),mps2_an386)
   QEMU_MACHINE ?= mps2-an386
   QEMU_CPU ?= cortex-m4
   QEMU_MEMORY ?=
@@ -22,7 +28,7 @@ QEMU_TIMEOUT ?= 20
 # -nic none：virt 默认建一块 virtio 网卡，并要加载 share/ 里的 efi-virtio.rom（最小包里没带）。
 #            本工程用不到网络，关掉最省事。
 # semihosting：guest 用 SYS_EXIT 结束 QEMU，并用它读写宿主机文件（测试矢量）
-QEMU_FLAGS ?= -nographic -monitor none -nic none -semihosting-config enable=on
+QEMU_FLAGS ?= $(QEMU_BIOS_FLAGS) -nographic -monitor none -nic none -semihosting-config enable=on
 
 QEMU := $(QEMU_SYSTEM_ARM) -M $(QEMU_MACHINE) -cpu $(QEMU_CPU) $(if $(QEMU_MEMORY),-m $(QEMU_MEMORY)) $(QEMU_FLAGS)
 # run-qemu.sh 从环境变量读参数。用 make 的 export 传，不写在命令行里：

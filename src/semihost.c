@@ -1,3 +1,4 @@
+#if !defined(__riscv)
 /***************************************************************************
 @(#)Copyright(C)2026,BlueWave Technology Co,. LTD.
 File name   : semihost.c
@@ -54,3 +55,7 @@ long semihost_clock_ms(void)
 {
     return semihost_call(SEMIHOST_SYS_CLOCK, NULL);
 }
+
+#else
+long semihost_clock_ms(void) { return 0; }
+#endif

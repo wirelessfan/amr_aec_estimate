@@ -1,3 +1,4 @@
+#if !defined(__riscv)
 /***************************************************************************
 @(#)Copyright(C)2026,BlueWave Technology Co,. LTD.
 File name   : syscalls.c
@@ -369,3 +370,5 @@ void _exit(int code)
     fflush(stdout);
     semihost_exit(code);
 }
+
+#endif

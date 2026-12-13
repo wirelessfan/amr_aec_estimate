@@ -64,7 +64,7 @@ ifeq ($(TARGET_ARCH),cortex-m4)
   endif
 endif
 
-ALG_3P_CFLAGS := $(ARCH_FLAGS) $(ALG_CM4_CFLAGS) $(OPT) $(CFLAGS_EXTRA) -std=c11 -Dstatic_assert=_Static_assert -mno-unaligned-access \
+ALG_3P_CFLAGS := $(ARCH_FLAGS) $(ALG_CM4_CFLAGS) $(OPT) $(CFLAGS_EXTRA) -std=c11 -Dstatic_assert=_Static_assert $(if $(filter riscv32,$(TARGET_ARCH)),,-mno-unaligned-access) \
     -ffunction-sections -fdata-sections -MMD -MP -w -I$(ALG_ROOT)
 
 # -----------------------------------------------------------------------------
