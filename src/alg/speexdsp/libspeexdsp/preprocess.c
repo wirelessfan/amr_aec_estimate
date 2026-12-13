@@ -615,7 +615,7 @@ static void speex_compute_agc(SpeexPreprocessState *st, spx_word16_t Pframe, spx
    {
       loudness += 2.f*N*st->ps[i]* st->loudness_weight[i];
    }
-   loudness=sqrt(loudness);
+   loudness=sqrtf(loudness);
       /*if (loudness < 2*pow(st->loudness, 1.0/LOUDNESS_EXP) &&
    loudness*2 > pow(st->loudness, 1.0/LOUDNESS_EXP))*/
    if (Pframe>.3f)

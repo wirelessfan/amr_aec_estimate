@@ -386,16 +386,16 @@ void ACELP_4t64_fx(
 	cor = 0x00008000L;                             /* for rounding */
 	for (i = 0; i < NB_POS; i++)
 	{
-		cor += vo_L_mult((*ptr_h1), (*ptr_h1));
+		cor += ((Word32)(*ptr_h1) * (*ptr_h1)) << 1;
 		ptr_h1++;
 		*p3-- = extract_h(cor);
-		cor += vo_L_mult((*ptr_h1), (*ptr_h1));
+		cor += ((Word32)(*ptr_h1) * (*ptr_h1)) << 1;
 		ptr_h1++;
 		*p2-- = extract_h(cor);
-		cor += vo_L_mult((*ptr_h1), (*ptr_h1));
+		cor += ((Word32)(*ptr_h1) * (*ptr_h1)) << 1;
 		ptr_h1++;
 		*p1-- = extract_h(cor);
-		cor += vo_L_mult((*ptr_h1), (*ptr_h1));
+		cor += ((Word32)(*ptr_h1) * (*ptr_h1)) << 1;
 		ptr_h1++;
 		*p0-- = extract_h(cor);
 	}
@@ -425,19 +425,19 @@ void ACELP_4t64_fx(
 
 		for (i = k + 1; i < NB_POS; i++)
 		{
-			cor += vo_L_mult((*ptr_h1), (*ptr_h2));
+			cor += ((Word32)(*ptr_h1) * (*ptr_h2)) << 1;
 			ptr_h1++;
 			ptr_h2++;
 			*p3 = extract_h(cor);
-			cor += vo_L_mult((*ptr_h1), (*ptr_h2));
+			cor += ((Word32)(*ptr_h1) * (*ptr_h2)) << 1;
 			ptr_h1++;
 			ptr_h2++;
 			*p2 = extract_h(cor);
-			cor += vo_L_mult((*ptr_h1), (*ptr_h2));
+			cor += ((Word32)(*ptr_h1) * (*ptr_h2)) << 1;
 			ptr_h1++;
 			ptr_h2++;
 			*p1 = extract_h(cor);
-			cor += vo_L_mult((*ptr_h1), (*ptr_h2));
+			cor += ((Word32)(*ptr_h1) * (*ptr_h2)) << 1;
 			ptr_h1++;
 			ptr_h2++;
 			*p0 = extract_h(cor);
@@ -447,15 +447,15 @@ void ACELP_4t64_fx(
 			p1 -= (NB_POS + 1);
 			p0 -= (NB_POS + 1);
 		}
-		cor += vo_L_mult((*ptr_h1), (*ptr_h2));
+		cor += ((Word32)(*ptr_h1) * (*ptr_h2)) << 1;
 		ptr_h1++;
 		ptr_h2++;
 		*p3 = extract_h(cor);
-		cor += vo_L_mult((*ptr_h1), (*ptr_h2));
+		cor += ((Word32)(*ptr_h1) * (*ptr_h2)) << 1;
 		ptr_h1++;
 		ptr_h2++;
 		*p2 = extract_h(cor);
-		cor += vo_L_mult((*ptr_h1), (*ptr_h2));
+		cor += ((Word32)(*ptr_h1) * (*ptr_h2)) << 1;
 		ptr_h1++;
 		ptr_h2++;
 		*p1 = extract_h(cor);
@@ -482,19 +482,19 @@ void ACELP_4t64_fx(
 
 		for (i = k + 1; i < NB_POS; i++)
 		{
-			cor += vo_L_mult((*ptr_h1), (*ptr_h2));
+			cor += ((Word32)(*ptr_h1) * (*ptr_h2)) << 1;
 			ptr_h1++;
 			ptr_h2++;
 			*p3 = extract_h(cor);
-			cor += vo_L_mult((*ptr_h1), (*ptr_h2));
+			cor += ((Word32)(*ptr_h1) * (*ptr_h2)) << 1;
 			ptr_h1++;
 			ptr_h2++;
 			*p2 = extract_h(cor);
-			cor += vo_L_mult((*ptr_h1), (*ptr_h2));
+			cor += ((Word32)(*ptr_h1) * (*ptr_h2)) << 1;
 			ptr_h1++;
 			ptr_h2++;
 			*p1 = extract_h(cor);
-			cor += vo_L_mult((*ptr_h1), (*ptr_h2));
+			cor += ((Word32)(*ptr_h1) * (*ptr_h2)) << 1;
 			ptr_h1++;
 			ptr_h2++;
 			*p0 = extract_h(cor);
@@ -504,7 +504,7 @@ void ACELP_4t64_fx(
 			p1 -= (NB_POS + 1);
 			p0 -= (NB_POS + 1);
 		}
-		cor += vo_L_mult((*ptr_h1), (*ptr_h2));
+		cor += ((Word32)(*ptr_h1) * (*ptr_h2)) << 1;
 		ptr_h1++;
 		ptr_h2++;
 		*p3 = extract_h(cor);
@@ -1033,10 +1033,14 @@ void search_ixiy(
 	/* Cross-core lossless bit-exact hoist: pre-gather dn[track_y + 4*j] & (cor_y[j] << 13) */
 	Word16 dn_y[NB_POS];
 	Word32 cy_sh[NB_POS];
+	Word32 max_abs_dny = 0;
 	for (Word32 j = 0; j < NB_POS; j++)
 	{
-		dn_y[j]  = dn[track_y + (j << 2)];
+		Word16 dy = dn[track_y + (j << 2)];
+		dn_y[j]  = dy;
 		cy_sh[j] = ((Word32)p1[j]) << 13;
+		Word32 ady = (dy < 0) ? -dy : dy;
+		if (ady > max_abs_dny) max_abs_dny = ady;
 	}
 	Word32 best_sqk  = -1;
 	Word32 best_alpk = 1;
@@ -1052,16 +1056,44 @@ void search_ixiy(
 		if (dn2[x] < thres_ix)
 		{
 			pos = -1;
-			for (Word32 j = 0; j < NB_POS; j++)
+			Word32 abs_ps1 = (ps1_32 < 0) ? -ps1_32 : ps1_32;
+			if (abs_ps1 + max_abs_dny <= 32767)
 			{
-				Word32 ps2_32 = add1((Word16)ps1_32, dn_y[j]);
-				Word32 alp_16_32 = (alp1 + cy_sh[j] + (((Word32)p2[j]) << 14)) >> 16;
-				Word32 sq_32 = (ps2_32 * ps2_32) >> 15;
-				if (best_alpk * sq_32 > best_sqk * alp_16_32)
+				for (Word32 j = 0; j < NB_POS; j += 2)
 				{
-					best_sqk  = sq_32;
-					best_alpk = alp_16_32;
-					pos = j;
+					Word32 ps2_0 = ps1_32 + dn_y[j];
+					Word32 alp_0 = (alp1 + cy_sh[j] + (((Word32)p2[j]) << 14)) >> 16;
+					Word32 sq_0  = (ps2_0 * ps2_0) >> 15;
+					if (best_alpk * sq_0 > best_sqk * alp_0)
+					{
+						best_sqk  = sq_0;
+						best_alpk = alp_0;
+						pos = j;
+					}
+					Word32 ps2_1 = ps1_32 + dn_y[j + 1];
+					Word32 alp_1 = (alp1 + cy_sh[j + 1] + (((Word32)p2[j + 1]) << 14)) >> 16;
+					Word32 sq_1  = (ps2_1 * ps2_1) >> 15;
+					if (best_alpk * sq_1 > best_sqk * alp_1)
+					{
+						best_sqk  = sq_1;
+						best_alpk = alp_1;
+						pos = j + 1;
+					}
+				}
+			}
+			else
+			{
+				for (Word32 j = 0; j < NB_POS; j++)
+				{
+					Word32 ps2_32 = add1((Word16)ps1_32, dn_y[j]);
+					Word32 alp_16_32 = (alp1 + cy_sh[j] + (((Word32)p2[j]) << 14)) >> 16;
+					Word32 sq_32 = (ps2_32 * ps2_32) >> 15;
+					if (best_alpk * sq_32 > best_sqk * alp_16_32)
+					{
+						best_sqk  = sq_32;
+						best_alpk = alp_16_32;
+						pos = j;
+					}
 				}
 			}
 			p2 += NB_POS;

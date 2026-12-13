@@ -448,29 +448,55 @@ Word16 Sub_VQ(                             /* output: return quantization index 
 		Word32 * distance                     /* output: error of quantization         */
 	     )
 {
-	Word16 temp, *p_dico;
-	Word32 i, j, index;
-	Word32 dist_min, dist;
+	const Word16 *p_dico = dico;
+	Word32 i, j, index = 0;
+	Word32 dist_min = MAX_32;
 
-	dist_min = MAX_32;
-	p_dico = dico;
-
-	index = 0;
-	for (i = 0; i < dico_size; i++)
-	{
-		dist = 0;
-
-		for (j = 0; j < dim; j++)
-		{
-			temp = x[j] - (*p_dico++);
-			dist += (temp * temp)<<1;
+	/* Cross-core lossless bit-exact VQ search: keep x[] in registers + hoist <<1 + early-exit */
+	if (dim == 3) {
+		Word32 x0 = x[0], x1 = x[1], x2 = x[2];
+		Word32 dmin_h = MAX_32 >> 1;
+		for (i = 0; i < dico_size; i++, p_dico += 3) {
+			Word32 t0 = (Word16)(x0 - p_dico[0]);
+			Word32 d  = t0 * t0;
+			if (d >= dmin_h) continue;
+			Word32 t1 = (Word16)(x1 - p_dico[1]);
+			d += t1 * t1;
+			if (d >= dmin_h) continue;
+			Word32 t2 = (Word16)(x2 - p_dico[2]);
+			d += t2 * t2;
+			if (d < dmin_h) { dmin_h = d; index = i; }
 		}
-
-		if(dist < dist_min)
-		{
-			dist_min = dist;
-			index = i;
+		dist_min = dmin_h << 1;
+	} else if (dim == 4) {
+		Word32 x0 = x[0], x1 = x[1], x2 = x[2], x3 = x[3];
+		Word32 dmin_h = MAX_32 >> 1;
+		for (i = 0; i < dico_size; i++, p_dico += 4) {
+			Word32 t0 = (Word16)(x0 - p_dico[0]);
+			Word32 t1 = (Word16)(x1 - p_dico[1]);
+			Word32 d  = t0 * t0 + t1 * t1;
+			if (d >= dmin_h) continue;
+			Word32 t2 = (Word16)(x2 - p_dico[2]);
+			Word32 t3 = (Word16)(x3 - p_dico[3]);
+			d += t2 * t2 + t3 * t3;
+			if (d < dmin_h) { dmin_h = d; index = i; }
 		}
+		dist_min = dmin_h << 1;
+	} else {
+		Word32 dmin_h = MAX_32 >> 1;
+		for (i = 0; i < dico_size; i++, p_dico += dim) {
+			Word32 d = 0;
+			for (j = 0; j < dim; j++) {
+				Word32 t = (Word16)(x[j] - p_dico[j]);
+				d += t * t;
+				if (d >= dmin_h) break;
+			}
+			if (d < dmin_h) {
+				dmin_h = d;
+				index = i;
+			}
+		}
+		dist_min = dmin_h << 1;
 	}
 
 	*distance = dist_min;
@@ -495,42 +521,45 @@ static void VQ_stage1(
 		Word16 surv                           /* input : number of survivor            */
 		)
 {
-	Word16 temp, *p_dico;
+	const Word16 *p_dico = dico;
 	Word32 i, j, k, l;
-	Word32 dist_min[N_SURV_MAX], dist;
+	Word32 dist_min[N_SURV_MAX];
 
-	dist_min[0] = MAX_32;
-	dist_min[1] = MAX_32;
-	dist_min[2] = MAX_32;
-	dist_min[3] = MAX_32;
+	dist_min[0] = MAX_32 >> 1;
+	dist_min[1] = MAX_32 >> 1;
+	dist_min[2] = MAX_32 >> 1;
+	dist_min[3] = MAX_32 >> 1;
 	index[0] = 0;
 	index[1] = 1;
 	index[2] = 2;
 	index[3] = 3;
 
-	p_dico = dico;
-
-	for (i = 0; i < dico_size; i++)
+	Word32 worst = dist_min[surv - 1];
+	for (i = 0; i < dico_size; i++, p_dico += dim)
 	{
-		dist = 0;
+		Word32 d = 0;
 		for (j = 0; j < dim; j++)
 		{
-			temp = x[j] -  (*p_dico++);
-			dist += (temp * temp)<<1;
+			Word32 t = (Word16)(x[j] - p_dico[j]);
+			d += t * t;
+			if (d >= worst) break;
 		}
-
-		for (k = 0; k < surv; k++)
+		if (d < worst)
 		{
-			if(dist < dist_min[k])
+			for (k = 0; k < surv; k++)
 			{
-				for (l = surv - 1; l > k; l--)
+				if (d < dist_min[k])
 				{
-					dist_min[l] = dist_min[l - 1];
-					index[l] = index[l - 1];
+					for (l = surv - 1; l > k; l--)
+					{
+						dist_min[l] = dist_min[l - 1];
+						index[l] = index[l - 1];
+					}
+					dist_min[k] = d;
+					index[k] = i;
+					worst = dist_min[surv - 1];
+					break;
 				}
-				dist_min[k] = dist;
-				index[k] = i;
-				break;
 			}
 		}
 	}

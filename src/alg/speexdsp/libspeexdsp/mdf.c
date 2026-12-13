@@ -232,6 +232,23 @@ static inline spx_word32_t mdf_inner_prod(const spx_word16_t *x, const spx_word1
    float sum = 0.0f;
    arm_dot_prod_f32((const float *)x, (const float *)y, (uint32_t)len, &sum);
    return sum;
+#elif !defined(FIXED_POINT)
+   float s0 = 0.0f, s1 = 0.0f, s2 = 0.0f, s3 = 0.0f;
+   int n4 = len >> 2;
+   while (n4--) {
+      s0 += x[0] * y[0];
+      s1 += x[1] * y[1];
+      s2 += x[2] * y[2];
+      s3 += x[3] * y[3];
+      x += 4;
+      y += 4;
+   }
+   float sum = (s0 + s1) + (s2 + s3);
+   int rem = len & 3;
+   while (rem--) {
+      sum += (*x++) * (*y++);
+   }
+   return sum;
 #else
    spx_word32_t sum=0;
    len >>= 1;
@@ -365,34 +382,64 @@ static inline void spectral_mul_accum(const spx_word16_t *X, const spx_word32_t 
    mdf_spectral_mul_accum_neon(X, Y, acc, N, M);
 #elif defined(__riscv) && defined(RV32_ACE) && !defined(FIXED_POINT)
    int i, j;
-   for (i = 0; i < N; i++)
-      acc[i] = 0.0f;
+   float dc = 0.0f, nyq = 0.0f;
+   const float *px = X, *py = Y;
    for (j = 0; j < M; j++) {
-      acc[0] += X[0] * Y[0];
-      for (i = 1; i < N - 1; i += 2) {
-         ace_cfloat_t c = ace_load_cf(&acc[i]);
-         c = ace_cmac_f32(c, ace_load_cf(&X[i]), ace_load_cf(&Y[i]));
-         ace_store_cf(&acc[i], c);
+      dc  += px[0] * py[0];
+      nyq += px[N - 1] * py[N - 1];
+      px += N;
+      py += N;
+   }
+   acc[0] = dc;
+   acc[N - 1] = nyq;
+   const ace_cfloat_t z0 = ace_zero_cf();
+   const int stride2 = 2 * N;
+   const int stride3 = 3 * N;
+   const int stride4 = 4 * N;
+   for (i = 1; i < N - 1; i += 2) {
+      ace_cfloat_t c = z0;
+      const float *xi = X + i;
+      const float *yi = Y + i;
+      int m4 = M >> 2;
+      while (m4--) {
+         c = ace_cmac_f32(c, ace_load_cf(xi),           ace_load_cf(yi));
+         c = ace_cmac_f32(c, ace_load_cf(xi + N),       ace_load_cf(yi + N));
+         c = ace_cmac_f32(c, ace_load_cf(xi + stride2), ace_load_cf(yi + stride2));
+         c = ace_cmac_f32(c, ace_load_cf(xi + stride3), ace_load_cf(yi + stride3));
+         xi += stride4;
+         yi += stride4;
       }
-      acc[i] += X[i] * Y[i];
-      X += N;
-      Y += N;
+      int rem = M & 3;
+      while (rem--) {
+         c = ace_cmac_f32(c, ace_load_cf(xi), ace_load_cf(yi));
+         xi += N;
+         yi += N;
+      }
+      ace_store_cf(&acc[i], c);
    }
 #else
-   int i,j;
-   for (i=0;i<N;i++)
-      acc[i] = 0;
-   for (j=0;j<M;j++)
-   {
-      acc[0] += X[0]*Y[0];
-      for (i=1;i<N-1;i+=2)
-      {
-         acc[i] += (X[i]*Y[i] - X[i+1]*Y[i+1]);
-         acc[i+1] += (X[i+1]*Y[i] + X[i]*Y[i+1]);
+   int i, j;
+   float dc = 0.0f, nyq = 0.0f;
+   for (j = 0; j < M; j++) {
+      dc  += X[j * N] * Y[j * N];
+      nyq += X[j * N + N - 1] * Y[j * N + N - 1];
+   }
+   acc[0] = dc;
+   acc[N - 1] = nyq;
+   for (i = 1; i < N - 1; i += 2) {
+      float ar = 0.0f, ai = 0.0f;
+      const float *xi = X + i;
+      const float *yi = Y + i;
+      for (j = 0; j < M; j++) {
+         float xr = xi[0], xi_im = xi[1];
+         float yr = yi[0], yi_im = yi[1];
+         ar += xr * yr - xi_im * yi_im;
+         ai += xi_im * yr + xr * yi_im;
+         xi += N;
+         yi += N;
       }
-      acc[i] += X[i]*Y[i];
-      X += N;
-      Y += N;
+      acc[i]     = ar;
+      acc[i + 1] = ai;
    }
 #endif
 }
@@ -438,9 +485,20 @@ static inline void mdf_adjust_prop(const spx_word32_t *W, int N, int M, int P, s
    for (i=0;i<M;i++)
    {
       spx_word32_t tmp = 1;
+#if defined(__riscv) && defined(RV32_ACE) && !defined(FIXED_POINT)
+      ace_cfloat_t acc = ace_zero_cf();
+      for (p = 0; p < P; p++) {
+         const float *wp = &W[p * N * M + i * N];
+         for (j = 0; j < N; j += 2) {
+            acc = ace_cmagsq_f32(acc, ace_load_cf(&wp[j]));
+         }
+      }
+      tmp += ace_cf_re(acc);
+#else
       for (p=0;p<P;p++)
          for (j=0;j<N;j++)
             tmp += MULT16_16(EXTRACT16(SHR32(W[p*N*M + i*N+j],18)), EXTRACT16(SHR32(W[p*N*M + i*N+j],18)));
+#endif
 #ifdef FIXED_POINT
       /* Just a security in case an overflow were to occur */
       tmp = MIN32(ABS32(tmp), 536870912);
@@ -454,11 +512,19 @@ static inline void mdf_adjust_prop(const spx_word32_t *W, int N, int M, int P, s
       prop[i] += MULT16_16_Q15(QCONST16(.1f,15),max_sum);
       prop_sum += EXTEND32(prop[i]);
    }
+#if !defined(FIXED_POINT)
+   {
+      float inv_sum = 0.99f / prop_sum;
+      for (i = 0; i < M; i++)
+         prop[i] *= inv_sum;
+   }
+#else
    for (i=0;i<M;i++)
    {
       prop[i] = DIV32(MULT16_16(QCONST16(.99f,15), prop[i]),prop_sum);
       /*printf ("%f ", prop[i]);*/
    }
+#endif
    /*printf ("\n");*/
 }
 
@@ -854,14 +920,37 @@ EXPORT void speex_echo_cancellation(SpeexEchoState *st, const spx_int16_t *in, c
       }
    }
 
+#if defined(__riscv) && defined(RV32_ACE) && !defined(FIXED_POINT)
+   {
+      /* 64-bit FP backward copy (avoids picolibc byte-by-byte memmove!) */
+      int total_f = M * N * K;
+      float *dst = &st->X[N * K + total_f - 2];
+      const float *src = &st->X[total_f - 2];
+      int pairs = total_f >> 1;
+      while (pairs >= 4) {
+         ace_cfloat_t d0 = ace_load_cf(src);
+         ace_cfloat_t d1 = ace_load_cf(src - 2);
+         ace_cfloat_t d2 = ace_load_cf(src - 4);
+         ace_cfloat_t d3 = ace_load_cf(src - 6);
+         ace_store_cf(dst,     d0);
+         ace_store_cf(dst - 2, d1);
+         ace_store_cf(dst - 4, d2);
+         ace_store_cf(dst - 6, d3);
+         src -= 8; dst -= 8; pairs -= 4;
+      }
+      while (pairs--) {
+         ace_store_cf(dst, ace_load_cf(src));
+         src -= 2; dst -= 2;
+      }
+   }
+#else
+   for (speak = 0; speak < K; speak++)
+      for (j = M - 1; j >= 0; j--)
+         for (i = 0; i < N; i++)
+            st->X[(j + 1) * N * K + speak * N + i] = st->X[j * N * K + speak * N + i];
+#endif
    for (speak = 0; speak < K; speak++)
    {
-      /* Shift memory: this could be optimized eventually*/
-      for (j=M-1;j>=0;j--)
-      {
-         for (i=0;i<N;i++)
-            st->X[(j+1)*N*K+speak*N+i] = st->X[j*N*K+speak*N+i];
-      }
       /* Convert x (echo input) to frequency domain */
       spx_fft(st->fft_table, st->x+speak*N, &st->X[speak*N]);
    }
@@ -895,6 +984,45 @@ EXPORT void speex_echo_cancellation(SpeexEchoState *st, const spx_int16_t *in, c
    {
       for (chan = 0; chan < C; chan++)
       {
+#if !defined(FIXED_POINT) && !defined(SPEEX_USE_NEON)
+         /* Pre-scale E by power_1 ONCE across all M partitions using st->PHI as scratch */
+         const float *Ec = st->E + chan * N;
+         const float *p1 = st->power_1;
+         float *Es = st->PHI;
+         Es[0] = p1[0] * Ec[0];
+         for (i = 1; i < N - 1; i += 2) {
+            float w = p1[(i + 1) >> 1];
+            Es[i]     = w * Ec[i];
+            Es[i + 1] = w * Ec[i + 1];
+         }
+         Es[N - 1] = p1[N >> 1] * Ec[N - 1];
+         for (speak = 0; speak < K; speak++)
+         {
+            for (j = M - 1; j >= 0; j--)
+            {
+               const float pj = st->prop[j];
+               const float *Xj = &st->X[(j + 1) * N * K + speak * N];
+               float *Wj = &st->W[chan * N * K * M + j * N * K + speak * N];
+               Wj[0]     += pj * (Xj[0] * Es[0]);
+               Wj[N - 1] += pj * (Xj[N - 1] * Es[N - 1]);
+#if defined(__riscv) && defined(RV32_ACE)
+               const ace_cfloat_t z0  = ace_zero_cf();
+               const ace_cfloat_t vpj = ace_pack_cf(pj, 0.0f);
+               for (i = 1; i < N - 1; i += 2) {
+                  ace_cfloat_t c = ace_cmacc_f32(z0, ace_load_cf(&Es[i]), ace_load_cf(&Xj[i]));
+                  ace_store_cf(&Wj[i], ace_cmac_f32(ace_load_cf(&Wj[i]), c, vpj));
+               }
+#else
+               for (i = 1; i < N - 1; i += 2) {
+                  float xr = Xj[i], xi = Xj[i + 1];
+                  float er = Es[i], ei = Es[i + 1];
+                  Wj[i]     += pj * (xr * er + xi * ei);
+                  Wj[i + 1] += pj * (xr * ei - xi * er);
+               }
+#endif
+            }
+         }
+#else
          for (speak = 0; speak < K; speak++)
          {
             for (j=M-1;j>=0;j--)
@@ -908,6 +1036,7 @@ EXPORT void speex_echo_cancellation(SpeexEchoState *st, const spx_int16_t *in, c
 #endif
             }
          }
+#endif
       }
    } else {
       st->saturated--;

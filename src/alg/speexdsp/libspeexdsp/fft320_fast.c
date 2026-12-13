@@ -70,7 +70,7 @@ static void fft320_init_tables(void)
     }
     for (int k = 0; k <= 80; k++) {
         double a = PI * (((double)k) / 160.0 + 0.5);
-        s_super_fwd[k].r = (float)cos(a);  s_super_fwd[k].i = (float)(-sin(a));
+        s_super_fwd[k].r = (float)(cos(a) * (0.5 / 320.0));  s_super_fwd[k].i = (float)(-sin(a) * (0.5 / 320.0));
         s_super_inv[k].r = (float)cos(a);  s_super_inv[k].i = (float)( sin(a));
     }
     s_tw_init = 1;
@@ -400,15 +400,15 @@ void spx_fft320_fast(const float *in, float *out)
     for (int k = 1; k < 80; k++) {
         float ar = tmp[k].r,       ai = tmp[k].i;
         float br = tmp[160 - k].r, bi = tmp[160 - k].i;
-        float f1r = ar + br, f1i = ai - bi;
+        float f1r = (ar + br) * hinvN, f1i = (ai - bi) * hinvN;
         float f2r = ar - br, f2i = ai + bi;
         float wr = s_super_fwd[k].r, wi = s_super_fwd[k].i;
         float twr = f2r * wr - f2i * wi;
         float twi = f2r * wi + f2i * wr;
-        out[2 * k - 1]           = (f1r + twr) * hinvN;
-        out[2 * k]               = (f1i + twi) * hinvN;
-        out[2 * (160 - k) - 1]   = (f1r - twr) * hinvN;
-        out[2 * (160 - k)]       = (twi - f1i) * hinvN;
+        out[2 * k - 1]           = f1r + twr;
+        out[2 * k]               = f1i + twi;
+        out[2 * (160 - k) - 1]   = f1r - twr;
+        out[2 * (160 - k)]       = twi - f1i;
     }
     /* k = 80 (self-conjugate bin, super_twiddles[80] = -1) */
     out[159] =  tmp[80].r * invN;

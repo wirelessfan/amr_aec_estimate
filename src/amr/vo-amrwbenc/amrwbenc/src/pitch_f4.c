@@ -212,9 +212,8 @@ static void Norm_Corr(
 #ifdef AMR_NEON
 		norm_corr_dots64_neon(xn, excf, &L_tmp, &L_tmp1);
 #elif defined(AMR_CM4_DSP) || defined(AMR_RV32_ACE)
-		extern Word32 amrwb_dot_s16_cm4(const Word16 *a, const Word16 *b, int len);
-		L_tmp  = amrwb_dot_s16_cm4(xn, excf, 64);
-		L_tmp1 = amrwb_dot_s16_cm4(excf, excf, 64);
+		extern void norm_corr_dots64_cm4(const Word16 *xn, const Word16 *excf, Word32 *out_xy, Word32 *out_yy);
+		norm_corr_dots64_cm4(xn, excf, &L_tmp, &L_tmp1);
 #else
 		L_tmp  = 0;
 		L_tmp1 = 0;
@@ -270,6 +269,9 @@ static void Norm_Corr(
 			tmp = exc[k];
 #ifdef AMR_NEON
 			norm_corr_update64_neon(excf, h, tmp);
+#elif defined(AMR_CM4_DSP) || defined(AMR_RV32_ACE)
+			extern void norm_corr_update64_cm4(Word16 *excf, const Word16 *h, Word16 tmp);
+			norm_corr_update64_cm4(excf, h, tmp);
 #else
 			for (i = 63; i > 0; i--)
 			{

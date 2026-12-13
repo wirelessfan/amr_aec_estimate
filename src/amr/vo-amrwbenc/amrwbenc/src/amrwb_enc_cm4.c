@@ -210,10 +210,38 @@ void cor_h_vec_012_cm4(Word16 h[], Word16 vec[], Word16 track,
     int pos = track;
 
     for (int i = 0; i < 16; i++) {
-        int len1 = 64 - pos;
         int len2 = 63 - pos;
-        int32_t s1 = amrwb_dot_s16_inline(h, &vec[pos], len1) << 2;
-        int32_t s2 = amrwb_dot_s16_inline(h, &vec[pos + 1], len2) << 2;
+        const Word16 *ph = h;
+        const Word16 *pv = &vec[pos];
+        int32_t s1 = 0, s2 = 0;
+        int quads = len2 >> 2;
+        while (quads--) {
+            uint32_t h0 = load_s16x2(ph);
+            uint32_t h1 = load_s16x2(ph + 2);
+            s1 = dsp_smlad(h0, load_s16x2(pv),     s1);
+            s2 = dsp_smlad(h0, load_s16x2(pv + 1), s2);
+            s1 = dsp_smlad(h1, load_s16x2(pv + 2), s1);
+            s2 = dsp_smlad(h1, load_s16x2(pv + 3), s2);
+            ph += 4;
+            pv += 4;
+        }
+        if (len2 & 2) {
+            uint32_t h0 = load_s16x2(ph);
+            s1 = dsp_smlad(h0, load_s16x2(pv),     s1);
+            s2 = dsp_smlad(h0, load_s16x2(pv + 1), s2);
+            ph += 2;
+            pv += 2;
+        }
+        if (len2 & 1) {
+            int32_t h0 = (int32_t)(*ph++);
+            s1 += h0 * (int32_t)pv[0];
+            s2 += h0 * (int32_t)pv[1];
+            pv += 1;
+        }
+        /* Final tap for s1 (len1 = len2 + 1) */
+        s1 += (int32_t)(*ph) * (int32_t)(*pv);
+        s1 <<= 2;
+        s2 <<= 2;
         Word16 c1 = (Word16)((s1 + 0x8000) >> 16);
         Word16 c2 = (Word16)((s2 + 0x8000) >> 16);
         cor_1[i] = (Word16)(((int32_t)c1 * (int32_t)sign[pos]) >> 15) + (*p0++);
@@ -231,10 +259,39 @@ void cor_h_vec_30_cm4(Word16 h[], Word16 vec[], Word16 track,
     int pos = 0;
 
     for (int i = 0; i < 16; i++) {
-        int len2 = 64 - pos;
-        int len1 = 61 - pos;
-        int32_t s2 = amrwb_dot_s16_inline(h, &vec[pos], len2) << 2;
-        int32_t s1 = amrwb_dot_s16_inline(h, &vec[pos + 3], len1) << 2;
+        int len1 = 61 - pos; /* len2 = len1 + 3 */
+        const Word16 *ph = h;
+        const Word16 *pv = &vec[pos];
+        int32_t s1 = 0, s2 = 0;
+        int quads = len1 >> 2;
+        while (quads--) {
+            uint32_t h0 = load_s16x2(ph);
+            uint32_t h1 = load_s16x2(ph + 2);
+            s2 = dsp_smlad(h0, load_s16x2(pv),     s2);
+            s1 = dsp_smlad(h0, load_s16x2(pv + 3), s1);
+            s2 = dsp_smlad(h1, load_s16x2(pv + 2), s2);
+            s1 = dsp_smlad(h1, load_s16x2(pv + 5), s1);
+            ph += 4;
+            pv += 4;
+        }
+        if (len1 & 2) {
+            uint32_t h0 = load_s16x2(ph);
+            s2 = dsp_smlad(h0, load_s16x2(pv),     s2);
+            s1 = dsp_smlad(h0, load_s16x2(pv + 3), s1);
+            ph += 2;
+            pv += 2;
+        }
+        if (len1 & 1) {
+            int32_t h0 = (int32_t)(*ph++);
+            s2 += h0 * (int32_t)pv[0];
+            s1 += h0 * (int32_t)pv[3];
+            pv += 1;
+        }
+        /* Final 3 taps for s2 (len2 = len1 + 3) */
+        s2 = dsp_smlad(load_s16x2(ph), load_s16x2(pv), s2);
+        s2 += (int32_t)ph[2] * (int32_t)pv[2];
+        s1 <<= 2;
+        s2 <<= 2;
         Word16 c1 = (Word16)((s1 + 0x8000) >> 16);
         Word16 c2 = (Word16)((s2 + 0x8000) >> 16);
         cor_1[i] = (Word16)(((int32_t)c1 * (int32_t)sign[pos + 3]) >> 15) + (*p0++);
@@ -366,6 +423,60 @@ void Syn_filt_32_cm4(Word16 a[], Word16 m, Word16 exc[], Word16 Qnew,
         L_tmp >>= 4;
         sig_lo[i] = (Word16)(L_tmp - ((Word32)hi << 13));
     }
+}
+
+
+void norm_corr_dots64_cm4(const Word16 *xn, const Word16 *excf, Word32 *out_xy, Word32 *out_yy)
+{
+    int32_t sxy = 0, syy = 0;
+    for (int i = 0; i < 64; i += 8) {
+        uint32_t e0 = load_s16x2(excf + i + 0);
+        uint32_t e1 = load_s16x2(excf + i + 2);
+        uint32_t e2 = load_s16x2(excf + i + 4);
+        uint32_t e3 = load_s16x2(excf + i + 6);
+        sxy = dsp_smlad(load_s16x2(xn + i + 0), e0, sxy);
+        syy = dsp_smlad(e0, e0, syy);
+        sxy = dsp_smlad(load_s16x2(xn + i + 2), e1, sxy);
+        syy = dsp_smlad(e1, e1, syy);
+        sxy = dsp_smlad(load_s16x2(xn + i + 4), e2, sxy);
+        syy = dsp_smlad(e2, e2, syy);
+        sxy = dsp_smlad(load_s16x2(xn + i + 6), e3, sxy);
+        syy = dsp_smlad(e3, e3, syy);
+    }
+    *out_xy = sxy;
+    *out_yy = syy;
+}
+
+void norm_corr_update64_cm4(Word16 *excf, const Word16 *h, Word16 tmp)
+{
+    if (tmp == (Word16)-32768) {
+        for (int i = 63; i > 0; i--) {
+            excf[i] = add1(vo_mult(tmp, h[i]), excf[i - 1]);
+        }
+        excf[0] = vo_mult(tmp, h[0]);
+        return;
+    }
+    const int32_t t32 = (int32_t)tmp;
+    for (int i = 63; i >= 4; i -= 4) {
+        int32_t a3 = ((t32 * (int32_t)h[i])     >> 15) + (int32_t)excf[i - 1];
+        int32_t a2 = ((t32 * (int32_t)h[i - 1]) >> 15) + (int32_t)excf[i - 2];
+        int32_t a1 = ((t32 * (int32_t)h[i - 2]) >> 15) + (int32_t)excf[i - 3];
+        int32_t a0 = ((t32 * (int32_t)h[i - 3]) >> 15) + (int32_t)excf[i - 4];
+        if (a3 > 32767) a3 = 32767; else if (a3 < -32768) a3 = -32768;
+        if (a2 > 32767) a2 = 32767; else if (a2 < -32768) a2 = -32768;
+        if (a1 > 32767) a1 = 32767; else if (a1 < -32768) a1 = -32768;
+        if (a0 > 32767) a0 = 32767; else if (a0 < -32768) a0 = -32768;
+        excf[i]     = (Word16)a3;
+        excf[i - 1] = (Word16)a2;
+        excf[i - 2] = (Word16)a1;
+        excf[i - 3] = (Word16)a0;
+    }
+    for (int i = 3; i > 0; i--) {
+        int32_t a = ((t32 * (int32_t)h[i]) >> 15) + (int32_t)excf[i - 1];
+        if (a > 32767) a = 32767; else if (a < -32768) a = -32768;
+        excf[i] = (Word16)a;
+    }
+    excf[0] = (Word16)((t32 * (int32_t)h[0]) >> 15);
 }
 
 #endif /* (AMR_CM4_DSP && __ARM_FEATURE_DSP) || (AMR_RV32_ACE && __riscv && RV32_ACE) */
