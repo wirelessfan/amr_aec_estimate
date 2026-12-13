@@ -153,14 +153,14 @@
 
 > 实测环境：`DEVICE=riscv32_d25f`（`riscv64-unknown-elf-gcc 12.2.0 -march=rv32imafdc -mabi=ilp32d -O3`，`qemu-system-riscv32 -M virt -cpu rv32 -icount shift=0`，`CSR->mcycle`，假设全数据位于 ILM/DLM 本地内存零等待）。
 
-| 维度 / 模块 | Cortex-A7 @ 800 MHz<br>（NEON 实测） | Cortex-M4 @ 384 MHz<br>（CMSIS-DSP 实测） | RV32IMAFDC @ 400 MHz<br>（纯标量+F/D FPU 实测） | AndesCore D25F @ 400 MHz<br>（叠加 P 扩展 + NMSIS-DSP 推算） |
+| 维度 / 模块（v4 同版源码实测） | Cortex-A7 @ 800 MHz<br>（NEON + v4 实测） | Cortex-M4 @ 384 MHz<br>（CMSIS-DSP + v4 实测） | RV32IMAFDC @ 400 MHz<br>（v4 纯软件实测） | AndesCore D25F @ 400 MHz<br>（v4 + ACE 12 指令实测） |
 | :--- | :---: | :---: | :---: | :---: |
-| **AMR-WB 12.65k Enc** | 37.58 MCPS | 58.05 MCPS | **82.56 MCPS** | ~45–52 MCPS（P 扩展 `kmada`/`kaddw` 饱和 SIMD） |
-| **AMR-WB 12.65k Dec** | 13.43 MCPS | 12.77 MCPS | **16.94 MCPS** | ~11–13 MCPS |
-| **3A 16k（64 ms / 128 ms）** | 25.56 / 27.42 MCPS | 50.49 / 60.37 MCPS | **50.10 / 60.55 MCPS**（无 DSP 库） | ~42–48 MCPS（接 Andes NMSIS-DSP F32） |
-| **FWP DSP（Tx+Rx+DRC+Notch）** | 2.31 MCPS | 2.17 MCPS | **2.02 MCPS**（32 FPR + `fmadd.s`） | ~2.0 MCPS |
-| **标称全双工合计（128 ms）** | **80.74 MCPS**（10.1%） | **133.36 MCPS**（34.7%） | **162.07 MCPS**（40.5%） | **~100–115 MCPS（25%–29%）** |
-| **200 帧压测峰值（12.65k / 23.85k）** | **92.73 / 96.79 MCPS**（12.1%） | **142.36 / 147.63 MCPS**（38.4%） | **171.59 / 186.92 MCPS**（46.7%） | **~115–130 MCPS（29%–33%）** |
+| **AMR-WB 12.65k Enc** | **34.93 MCPS** *(原 37.58)* | **53.61 MCPS** *(原 58.05)* | **78.24 MCPS** *(原 82.56)* | **50.64 MCPS**（−38.7%） |
+| **AMR-WB 12.65k Dec** | **12.62 MCPS** *(原 13.43)* | **12.73 MCPS** *(原 12.77)* | **16.94 MCPS** | **14.63 MCPS**（−13.6%） |
+| **3A 16k（64 ms / 128 ms）** | **25.90 / 27.82 MCPS** | **38.62 / 45.61 MCPS** *(原 50.49/60.37)* | **37.19 / 44.48 MCPS** *(原 50.10/60.55)* | **27.69 / 31.48 MCPS**（−48.0%） |
+| **FWP DSP（Tx+Rx+DRC+Notch）** | **2.44 MCPS** | **2.31 MCPS** | **2.02 MCPS** | **2.02 MCPS** |
+| **标称全双工合计（128 ms）** | **77.81 MCPS（9.7%）** | **114.26 MCPS（29.8%）** | **141.68 MCPS（35.4%）** | **98.77 MCPS（24.7%）** |
+| **200 帧压测峰值（12.65k / 23.85k）** | **85.49 / 92.15 MCPS**（11.5%） | **124.86 / 129.33 MCPS**（33.7%） | **151.32 / 161.95 MCPS**（40.5%） | **106.37 / 115.71 MCPS**（28.9%） |
 | **Code + RO（ITCM / ILM）** | 237.8 KB（`.text` 187.3） | 219.3 KB（`.text` 154.4） | **230.8 KB**（`.text` 178.9 / `.rodata` 52.0） | ~205–215 KB（CoDense™ 缩减 10–15%） |
 | **数据 RAM（DTCM / DLM, 128 ms）** | ~147.2 KB（建议 160–192 KB） | ~149.8 KB（建议 160–192 KB） | **~147.3 KB**（建议 160–192 KB DLM） | ~147–150 KB（建议 160–192 KB DLM） |
 
