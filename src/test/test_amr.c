@@ -16,6 +16,9 @@ Description : AMR-NB (8 kHz, opencore-amr) and AMR-WB (16 kHz, vo-amrwbenc +
 #include <string.h>
 
 #include "test_amr.h"
+#if defined(__riscv) && defined(RV32_ACE)
+#include "rv32_ace.h"
+#endif
 
 #ifndef AMR_ENABLE_NB
 #define AMR_ENABLE_NB 1
@@ -390,10 +393,20 @@ int test_amr_run(void)
     /* Official 3GPP TS 26.174 encode+decode bit-exact verification (.inp -> .out) */
     /* Note: vo-amrwbenc 6.60k has a known upstream divergence at T00 frame 84 (frames 0..83 bit-exact);
      * 12.65k, 23.85k, and T23 homing are enforced 100% bit-exact. */
+#if defined(__riscv) && defined(RV32_ACE)
+    uint32_t ace_sat_before = ace_read_sat_events();
+#endif
     rc |= test_amrwb_ts26174_vector("test/ts26174/T00.inp", "test/ts26174/T00_660.out",  0, "T00_660",  0);
     rc |= test_amrwb_ts26174_vector("test/ts26174/T00.inp", "test/ts26174/T00_1265.out", 2, "T00_1265", 1);
     rc |= test_amrwb_ts26174_vector("test/ts26174/T00.inp", "test/ts26174/T00_2385.out", 8, "T00_2385", 1);
     rc |= test_amrwb_ts26174_vector("test/ts26174/T23.inp", "test/ts26174/T23_1265.out", 2, "T23_1265", 1);
+#if defined(__riscv) && defined(RV32_ACE)
+    {
+        uint32_t ace_sat_delta = ace_read_sat_events() - ace_sat_before;
+        printf("[ts26174-ace] kmada_sat_events=%lu (CSR 0x7C1; 0 => 2-tap kmada == 1-tap L_mac proven) -> %s\r\n",
+               (unsigned long)ace_sat_delta, (ace_sat_delta == 0u) ? "ZERO-SAT ok" : "SAT-OBSERVED");
+    }
+#endif
 #endif
 
     return rc;

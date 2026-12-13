@@ -60,7 +60,7 @@ Word16 Pitch_med_ol(
 #ifdef AMR_NEON
 		extern Word32 amrwb_dot_s16_neon(const Word16 *a, const Word16 *b, Word32 len);
 		R0 = amrwb_dot_s16_neon(wsp, &wsp[-i], L_frame) << 1;
-#elif defined(AMR_CM4_DSP)
+#elif defined(AMR_CM4_DSP) || defined(AMR_RV32_ACE)
 		extern Word32 amrwb_dot_s16_cm4(const Word16 *a, const Word16 *b, int len);
 		R0 = amrwb_dot_s16_cm4(wsp, &wsp[-i], L_frame) << 1;
 #else

@@ -49,8 +49,9 @@ AMRWB_ENC_INC := \
     -I$(VO_ROOT)/common/include
 
 # Pure C compile flags for upstream codecs (disable noisy upstream warnings)
-AMR_CM4_DSP_EN := $(if $(filter 1,$(CMSIS_DSP)),$(if $(filter cortex-m4,$(TARGET_ARCH)),1,),$(if $(filter 1,$(RV32_ACE)),$(if $(filter riscv32,$(TARGET_ARCH)),1,),))
-AMR_C_FLAGS := $(if $(filter cortex-m4 riscv32,$(TARGET_ARCH)),,-mno-unaligned-access) $(ARCH_FLAGS) -std=c99 -g -w -ffunction-sections -fdata-sections -MMD -MP $(OPT) $(CFLAGS_EXTRA) $(if $(filter 1,$(AMR_NEON)),-DAMR_NEON=1,) $(if $(AMR_CM4_DSP_EN),-DAMR_CM4_DSP=1,) $(if $(filter 1,$(RV32_ACE)),-DRV32_ACE=1 -I$(SRC)/alg,)
+AMR_CM4_DSP_EN  := $(if $(filter 1,$(CMSIS_DSP)),$(if $(filter cortex-m4,$(TARGET_ARCH)),1,),)
+AMR_RV32_ACE_EN := $(if $(filter 1,$(RV32_ACE)),$(if $(filter riscv32,$(TARGET_ARCH)),1,),)
+AMR_C_FLAGS := $(if $(filter cortex-m4 riscv32,$(TARGET_ARCH)),,-mno-unaligned-access) $(ARCH_FLAGS) -std=c99 -g -w -ffunction-sections -fdata-sections -MMD -MP $(OPT) $(CFLAGS_EXTRA) $(if $(filter 1,$(AMR_NEON)),-DAMR_NEON=1,) $(if $(AMR_CM4_DSP_EN),-DAMR_CM4_DSP=1,) $(if $(AMR_RV32_ACE_EN),-DAMR_RV32_ACE=1 -DRV32_ACE=1 -I$(SRC)/alg,)
 
 AMRNB_SRCS := \
     $(SRC)/amr/opencore-amr/amrnb/wrapper.cpp \
@@ -305,6 +306,8 @@ AMRWB_DEC_OBJS := $(patsubst $(SRC)/%,$(BUILD)/%,$(AMRWB_DEC_SRCS:.cpp=.o))
 ifeq ($(AMR_CM4_DSP_EN),1)
   AMRWB_ENC_SRCS += $(SRC)/amr/vo-amrwbenc/amrwbenc/src/amrwb_enc_cm4.c
   AMRWB_ENC_INC  += -I$(SRC)/alg/cmsis_dsp/Include
+else ifeq ($(AMR_RV32_ACE_EN),1)
+  AMRWB_ENC_SRCS += $(SRC)/amr/vo-amrwbenc/amrwbenc/src/amrwb_enc_cm4.c
 endif
 AMRWB_ENC_OBJS := $(patsubst $(SRC)/%,$(BUILD)/%,$(AMRWB_ENC_SRCS:.c=.o))
 AMRWB_ENC_ASM_OBJS :=

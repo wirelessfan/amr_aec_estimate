@@ -1,22 +1,40 @@
 /*
- * Bit-exact Cortex-M4 CMSIS DSP SIMD (__SMLAD / __QADD) kernels for vo-amrwbenc.
- * Uses official CMSIS cmsis_gcc.h intrinsics for single-cycle dual 16x16->32 MAC.
+ * Bit-exact dual-16x16->32 MAC + saturating-add kernels for vo-amrwbenc:
+ *   - Cortex-M4 (AMR_CM4_DSP): CMSIS-DSP __SMLAD / __QADD
+ *   - RISC-V RV32 + Andes ACE (AMR_RV32_ACE): ace.kmada / ace.kaddw
  * 100% 3GPP TS 26.174 bit-exact.
  */
-#if defined(AMR_CM4_DSP) && (defined(__ARM_FEATURE_DSP) || (defined(__riscv) && defined(RV32_ACE)))
+#if (defined(AMR_CM4_DSP) && defined(__ARM_FEATURE_DSP)) || \
+    (defined(AMR_RV32_ACE) && defined(__riscv) && defined(RV32_ACE))
 
 #include <stdint.h>
 #include <string.h>
-#if defined(__riscv) && defined(RV32_ACE)
+#if defined(AMR_RV32_ACE) && defined(__riscv) && defined(RV32_ACE)
 #include "rv32_ace.h"
-#define __SMLAD(a, b, acc) ace_kmada((acc), (a), (b))
-#define __QADD(a, b)       ace_kaddw((a), (b))
 #else
 #include "cmsis_compiler.h"
 #endif
 #include "typedef.h"
 #include "basic_op.h"
 #include "cnst.h"
+
+static inline int32_t dsp_smlad(uint32_t a, uint32_t b, int32_t acc)
+{
+#if defined(AMR_RV32_ACE) && defined(__riscv) && defined(RV32_ACE)
+    return ace_kmada(acc, a, b);
+#else
+    return (int32_t)__SMLAD(a, b, acc);
+#endif
+}
+
+static inline int32_t dsp_qadd(int32_t a, int32_t b)
+{
+#if defined(AMR_RV32_ACE) && defined(__riscv) && defined(RV32_ACE)
+    return ace_kaddw(a, b);
+#else
+    return (int32_t)__QADD(a, b);
+#endif
+}
 
 static inline uint32_t load_s16x2(const Word16 *p)
 {
@@ -30,13 +48,13 @@ Word32 amrwb_dot_s16_cm4(const Word16 *a, const Word16 *b, int len)
     int32_t acc = 0;
     int n = len >> 2;
     while (n--) {
-        acc = __SMLAD(load_s16x2(a),     load_s16x2(b),     acc);
-        acc = __SMLAD(load_s16x2(a + 2), load_s16x2(b + 2), acc);
+        acc = dsp_smlad(load_s16x2(a),     load_s16x2(b),     acc);
+        acc = dsp_smlad(load_s16x2(a + 2), load_s16x2(b + 2), acc);
         a += 4;
         b += 4;
     }
     if (len & 2) {
-        acc = __SMLAD(load_s16x2(a), load_s16x2(b), acc);
+        acc = dsp_smlad(load_s16x2(a), load_s16x2(b), acc);
         a += 2;
         b += 2;
     }
@@ -60,7 +78,7 @@ void Convolve_cm4(Word16 x[], Word16 h[], Word16 y[], Word16 L)
         int32_t s = 0;
         int pairs = cnt >> 1;
         while (pairs--) {
-            s = __SMLAD(load_s16x2(px), load_s16x2(ph), s);
+            s = dsp_smlad(load_s16x2(px), load_s16x2(ph), s);
             px += 2;
             ph += 2;
         }
@@ -74,7 +92,7 @@ void Convolve_cm4(Word16 x[], Word16 h[], Word16 y[], Word16 L)
 
 void Residu_cm4(Word16 a[], Word16 x[], Word16 y[], Word16 lg)
 {
-    /* Reverse a[1..16] so x[i-16..i-1] aligns contiguously for __SMLAD */
+    /* Reverse a[1..16] so x[i-16..i-1] aligns contiguously for dual 16x16 MAC */
     Word16 a_rev[16];
     for (int j = 0; j < 16; j++) {
         a_rev[j] = a[16 - j];
@@ -92,20 +110,20 @@ void Residu_cm4(Word16 a[], Word16 x[], Word16 y[], Word16 lg)
     for (int i = 0; i < lg; i++) {
         const Word16 *px = &x[i - 16];
         int32_t s = a_0 * (int32_t)x[i];
-        s = __SMLAD(load_s16x2(px +  0), a0, s);
-        s = __SMLAD(load_s16x2(px +  2), a1, s);
-        s = __SMLAD(load_s16x2(px +  4), a2, s);
-        s = __SMLAD(load_s16x2(px +  6), a3, s);
-        s = __SMLAD(load_s16x2(px +  8), a4, s);
-        s = __SMLAD(load_s16x2(px + 10), a5, s);
-        s = __SMLAD(load_s16x2(px + 12), a6, s);
-        s = __SMLAD(load_s16x2(px + 14), a7, s);
-        s = __QADD(s, s);
-        s = __QADD(s, s);
-        s = __QADD(s, s);
-        s = __QADD(s, s);
-        s = __QADD(s, s);
-        s = __QADD(s, 0x8000);
+        s = dsp_smlad(load_s16x2(px +  0), a0, s);
+        s = dsp_smlad(load_s16x2(px +  2), a1, s);
+        s = dsp_smlad(load_s16x2(px +  4), a2, s);
+        s = dsp_smlad(load_s16x2(px +  6), a3, s);
+        s = dsp_smlad(load_s16x2(px +  8), a4, s);
+        s = dsp_smlad(load_s16x2(px + 10), a5, s);
+        s = dsp_smlad(load_s16x2(px + 12), a6, s);
+        s = dsp_smlad(load_s16x2(px + 14), a7, s);
+        s = dsp_qadd(s, s);
+        s = dsp_qadd(s, s);
+        s = dsp_qadd(s, s);
+        s = dsp_qadd(s, s);
+        s = dsp_qadd(s, s);
+        s = dsp_qadd(s, 0x8000);
         y[i] = (Word16)(s >> 16);
     }
 }
@@ -132,20 +150,20 @@ void Syn_filt_cm4(Word16 a[], Word16 x[], Word16 y[], Word16 lg, Word16 mem[], W
     for (int i = 0; i < lg; i++) {
         const Word16 *py = &yy[i - 16];
         int32_t dot = 0;
-        dot = __SMLAD(load_s16x2(py +  0), a0, dot);
-        dot = __SMLAD(load_s16x2(py +  2), a1, dot);
-        dot = __SMLAD(load_s16x2(py +  4), a2, dot);
-        dot = __SMLAD(load_s16x2(py +  6), a3, dot);
-        dot = __SMLAD(load_s16x2(py +  8), a4, dot);
-        dot = __SMLAD(load_s16x2(py + 10), a5, dot);
-        dot = __SMLAD(load_s16x2(py + 12), a6, dot);
-        dot = __SMLAD(load_s16x2(py + 14), a7, dot);
+        dot = dsp_smlad(load_s16x2(py +  0), a0, dot);
+        dot = dsp_smlad(load_s16x2(py +  2), a1, dot);
+        dot = dsp_smlad(load_s16x2(py +  4), a2, dot);
+        dot = dsp_smlad(load_s16x2(py +  6), a3, dot);
+        dot = dsp_smlad(load_s16x2(py +  8), a4, dot);
+        dot = dsp_smlad(load_s16x2(py + 10), a5, dot);
+        dot = dsp_smlad(load_s16x2(py + 12), a6, dot);
+        dot = dsp_smlad(load_s16x2(py + 14), a7, dot);
         int32_t s = c0 * (int32_t)x[i] - dot;
-        s = __QADD(s, s);
-        s = __QADD(s, s);
-        s = __QADD(s, s);
-        s = __QADD(s, s);
-        s = __QADD(s, 0x8000);
+        s = dsp_qadd(s, s);
+        s = dsp_qadd(s, s);
+        s = dsp_qadd(s, s);
+        s = dsp_qadd(s, s);
+        s = dsp_qadd(s, 0x8000);
         Word16 out = (Word16)(s >> 16);
         y[i] = yy[i] = out;
     }
@@ -197,4 +215,4 @@ void cor_h_vec_30_cm4(Word16 h[], Word16 vec[], Word16 track,
     }
 }
 
-#endif /* AMR_CM4_DSP && __ARM_FEATURE_DSP */
+#endif /* (AMR_CM4_DSP && __ARM_FEATURE_DSP) || (AMR_RV32_ACE && __riscv && RV32_ACE) */

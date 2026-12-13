@@ -52,7 +52,7 @@ OPT ?= $(if $(filter debug,$(CONFIG)),-Og,-O2)
 # 板子和 FreeRTOS 的开关做成宏，C 和汇编都拿得到（定义见 mk/device.mk、mk/freertos.mk）：
 #   DEVICE_QEMU_VIRT / DEVICE_U560  其中一个是 1
 #   FREERTOS_ENABLE                 0 或 1
-CFLAGS_COMMON := $(ARCH_FLAGS) $(if $(filter 1,$(BENCH_STRESS) $(RV32_ACE)),-DBENCH_STRESS=1,) $(if $(filter 1,$(RV32_ACE)),-DRV32_ACE=1,) $(DEVICE_CFLAGS) -DFREERTOS_ENABLE=$(FREERTOS_ENABLE) \
+CFLAGS_COMMON := $(ARCH_FLAGS) $(if $(filter 1,$(BENCH_STRESS)),-DBENCH_STRESS=1,) $(if $(filter 1,$(RV32_ACE)),-DRV32_ACE=1,) $(DEVICE_CFLAGS) -DFREERTOS_ENABLE=$(FREERTOS_ENABLE) \
                  -std=$(CSTD) -g -Wall -Wno-unused-function \
                  -ffunction-sections -fdata-sections -MMD -MP
 CFLAGS := $(CFLAGS_COMMON) $(OPT) $(CFLAGS_EXTRA)
@@ -79,7 +79,7 @@ endif
 # （比如各模块 .mk 里的开关）也会算进指纹。比对在 Makefile 末尾、make 解析阶段执行：
 # 放在目标的 order-only 前置里不行，make 进入目标时已经缓存了 .o 的时间戳。
 BUILD_FLAGS = $(ARCH_FLAGS) $(OPT) $(CFLAGS_EXTRA) $(CSTD) $(PRINTF_FLOAT) $(ALG_PRESET) \
-              $(AEC_IMPL) $(NS_IMPL) $(AGC_IMPL) $(AECM_NEON) $(SPEEX_FIXED) $(SPEEX_NEON) $(AMR_NEON) $(CMSIS_DSP) $(BENCH_STRESS) $(AMR_ENABLE_NB) $(AMR_ENABLE_WB)
+              $(AEC_IMPL) $(NS_IMPL) $(AGC_IMPL) $(AECM_NEON) $(SPEEX_FIXED) $(SPEEX_NEON) $(AMR_NEON) $(CMSIS_DSP) $(BENCH_STRESS) $(RV32_ACE) $(AMR_ENABLE_NB) $(AMR_ENABLE_WB)
 BUILD_STAMP := $(BUILD)/.flags
 # 指纹作为命令行参数传给 scripts/sync-flags.sh（$(shell) 里拿不到 make 导出的变量）。
 # 去掉引号字符：引号会破坏传给 shell 的命令行。

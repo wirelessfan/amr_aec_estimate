@@ -89,7 +89,7 @@ void Autocorr(
 #ifdef AMR_NEON
 	extern Word32 amrwb_dot_s16_neon(const Word16 *a, const Word16 *b, Word32 len);
 	L_sum = (amrwb_dot_s16_neon(y, y, L_WINDOW) << 1) + 1;
-#elif defined(AMR_CM4_DSP)
+#elif defined(AMR_CM4_DSP) || defined(AMR_RV32_ACE)
 	extern Word32 amrwb_dot_s16_cm4(const Word16 *a, const Word16 *b, int len);
 	L_sum = (amrwb_dot_s16_cm4(y, y, L_WINDOW) << 1) + 1;
 #else
@@ -115,7 +115,7 @@ void Autocorr(
 #ifdef AMR_NEON
 		L_sum1 = amrwb_dot_s16_neon(y, y + (2*i) - 1, L_WINDOW - (2*i) + 1);
 		L_sum  = amrwb_dot_s16_neon(y, y + (2*i),     L_WINDOW - (2*i));
-#elif defined(AMR_CM4_DSP)
+#elif defined(AMR_CM4_DSP) || defined(AMR_RV32_ACE)
 		L_sum1 = amrwb_dot_s16_cm4(y, y + (2*i) - 1, L_WINDOW - (2*i) + 1);
 		L_sum  = amrwb_dot_s16_cm4(y, y + (2*i),     L_WINDOW - (2*i));
 #else

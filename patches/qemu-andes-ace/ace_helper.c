@@ -1,5 +1,5 @@
 /*
- * AndesCore D25F ACE Prototype Runtime Helpers (for QEMU target/riscv/)
+ * AndesCore D25F ACE Prototype Runtime Helpers (for QEMU 10.2.50 target/riscv/)
  * Copy to: target/riscv/ace_helper.c
  * Register in target/riscv/meson.build (riscv_ss.add(files('ace_helper.c')))
  * and declare in target/riscv/helper.h.
@@ -37,20 +37,28 @@ static inline uint64_t pack_cf(float re, float im)
     return ((uint64_t)i << 32) | (uint64_t)r;
 }
 
-/* Group A: ace.kmada (1-cycle pipelined -> +0 extra cycles) */
+/*
+ * Group A: ace.kmada (1-cycle pipelined -> +0 extra cycles)
+ * Checks BOTH intermediate 1-tap sum (`mid`) and final 2-tap sum (`sum`) against
+ * [INT32_MIN, INT32_MAX] and increments env->ace_sat_events (CSR 0x7C1) on any
+ * overflow, so sat_events == 0 empirically proves 2-tap kmada == 1-tap L_mac.
+ */
 target_ulong HELPER(ace_kmada)(CPURISCVState *env,
                                target_ulong acc,
                                target_ulong s1,
                                target_ulong s2)
 {
-    (void)env;
     int16_t a0 = (int16_t)(s1 & 0xFFFFu);
     int16_t a1 = (int16_t)((s1 >> 16) & 0xFFFFu);
     int16_t b0 = (int16_t)(s2 & 0xFFFFu);
     int16_t b1 = (int16_t)((s2 >> 16) & 0xFFFFu);
-    int64_t sum = (int64_t)(int32_t)acc
-                + (int64_t)a0 * (int64_t)b0
-                + (int64_t)a1 * (int64_t)b1;
+    int64_t mid = (int64_t)(int32_t)acc + (int64_t)a0 * (int64_t)b0;
+    int64_t sum = mid + (int64_t)a1 * (int64_t)b1;
+
+    if (mid > (int64_t)INT32_MAX || mid < (int64_t)INT32_MIN ||
+        sum > (int64_t)INT32_MAX || sum < (int64_t)INT32_MIN) {
+        env->ace_sat_events += 1;
+    }
     return (target_ulong)(uint32_t)sat32_i64(sum);
 }
 

@@ -211,7 +211,7 @@ static void Norm_Corr(
 		/* Compute correlation between xn[] and excf[] */
 #ifdef AMR_NEON
 		norm_corr_dots64_neon(xn, excf, &L_tmp, &L_tmp1);
-#elif defined(AMR_CM4_DSP)
+#elif defined(AMR_CM4_DSP) || defined(AMR_RV32_ACE)
 		extern Word32 amrwb_dot_s16_cm4(const Word16 *a, const Word16 *b, int len);
 		L_tmp  = amrwb_dot_s16_cm4(xn, excf, 64);
 		L_tmp1 = amrwb_dot_s16_cm4(excf, excf, 64);

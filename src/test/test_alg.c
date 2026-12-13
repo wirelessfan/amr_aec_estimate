@@ -1230,14 +1230,22 @@ static int test_rv32_ace_selftest(void) {
     ace_store_cf(out_cc, cc);
     /* 5. ace.cmagsq.f32: 1.0 + 3^2 + 4^2 = 26.0 */
     float ms = ace_cf_re(ace_cmagsq_f32(ace_pack_cf(1.0f, 0.0f), ace_pack_cf(3.0f, 4.0f)));
+    /* 6. ace.kmada intermediate 1-tap saturation probe (CSR 0x7C1):
+     *    0x7FFFFFF0 + 10*10 + (-10)*10 => mid overflows INT32_MAX, final sum = 0x7FFFFFF0;
+     *    CSR 0x7C1 MUST increment by 1 to catch any 1-tap vs 2-tap divergence. */
+    uint32_t s0 = ace_read_sat_events();
+    uint32_t pa_ov = ((uint32_t)(uint16_t)(int16_t)(-10) << 16) | (uint16_t)(int16_t)10;
+    uint32_t pb_ov = ((uint32_t)(uint16_t)(int16_t)(10)  << 16) | (uint16_t)(int16_t)10;
+    int32_t  r_ov  = ace_kmada(0x7FFFFFF0, pa_ov, pb_ov);
+    uint32_t ds = ace_read_sat_events() - s0;
     uint32_t de = ace_read_extra_cycles() - e0;
-    int ok = (r1 == 12) && (r2 == 0x7FFFFFFF) &&
+    int ok = (r1 == 12) && (r2 == 0x7FFFFFFF) && (r_ov == 0x7FFFFFF0) && (ds == 1u) &&
              (fabsf(out_c[0] + 8.0f) < 1e-4f) && (fabsf(out_c[1] - 40.0f) < 1e-4f) &&
              (fabsf(out_cc[0] - 39.0f) < 1e-4f) && (fabsf(out_cc[1] - 2.0f) < 1e-4f) &&
              (fabsf(ms - 26.0f) < 1e-4f) && (de >= 2u);
-    printf("[rv32_ace] kmada=%ld kaddw=0x%08lx cmac=(%.1f,%.1f) cmacc=(%.1f,%.1f) magsq=%.1f extra_cyc=%lu -> %s\n",
+    printf("[rv32_ace] kmada=%ld kaddw=0x%08lx cmac=(%.1f,%.1f) cmacc=(%.1f,%.1f) magsq=%.1f extra_cyc=%lu sat_probe=%lu -> %s\n",
            (long)r1, (unsigned long)(uint32_t)r2, (double)out_c[0], (double)out_c[1],
-           (double)out_cc[0], (double)out_cc[1], (double)ms, (unsigned long)de, ok ? "ok" : "FAIL");
+           (double)out_cc[0], (double)out_cc[1], (double)ms, (unsigned long)de, (unsigned long)ds, ok ? "ok" : "FAIL");
     return ok ? 0 : -1;
 }
 #endif

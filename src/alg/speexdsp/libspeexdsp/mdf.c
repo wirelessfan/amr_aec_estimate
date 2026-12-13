@@ -258,11 +258,11 @@ static inline void power_spectrum(const spx_word16_t *X, spx_word32_t *ps, int N
    ps[N >> 1] = X[N - 1] * X[N - 1];
 #elif defined(__riscv) && defined(RV32_ACE) && !defined(FIXED_POINT)
    int i, j;
-   const ace_cfloat_t z0 = ace_pack_cf(0.0f, 0.0f);
+   const ace_cfloat_t z0 = ace_zero_cf();
    ps[0] = X[0] * X[0];
    for (i = 1, j = 1; i < N - 1; i += 2, j++) {
       ace_cfloat_t res = ace_cmagsq_f32(z0, ace_load_cf(&X[i]));
-      ps[j] = ace_cf_re(res);
+      ace_store_cf_re(&ps[j], res);
    }
    ps[j] = X[i] * X[i];
 #else
@@ -285,9 +285,9 @@ static inline void power_spectrum_accum(const spx_word16_t *X, spx_word32_t *ps,
    int i, j;
    ps[0] += X[0] * X[0];
    for (i = 1, j = 1; i < N - 1; i += 2, j++) {
-      ace_cfloat_t acc = ace_pack_cf(ps[j], 0.0f);
+      ace_cfloat_t acc = ace_load_cf_re(&ps[j]);
       acc = ace_cmagsq_f32(acc, ace_load_cf(&X[i]));
-      ps[j] = ace_cf_re(acc);
+      ace_store_cf_re(&ps[j], acc);
    }
    ps[j] += X[i] * X[i];
 #else
@@ -363,7 +363,7 @@ static inline void spectral_mul_accum(const spx_word16_t *X, const spx_word32_t 
 {
 #if defined(SPEEX_USE_NEON)
    mdf_spectral_mul_accum_neon(X, Y, acc, N, M);
-#elif defined(__riscv) && defined(RV32_ACE)
+#elif defined(__riscv) && defined(RV32_ACE) && !defined(FIXED_POINT)
    int i, j;
    for (i = 0; i < N; i++)
       acc[i] = 0.0f;
@@ -408,7 +408,7 @@ static inline void weighted_spectral_mul_conj(const spx_float_t *w, const spx_fl
    prod[0] = FLOAT_MUL32(W,MULT16_16(X[0],Y[0]));
 #if defined(__riscv) && defined(RV32_ACE) && !defined(FIXED_POINT)
    {
-      const ace_cfloat_t z0 = ace_pack_cf(0.0f, 0.0f);
+      const ace_cfloat_t z0 = ace_zero_cf();
       for (i = 1, j = 1; i < N - 1; i += 2, j++) {
          W = FLOAT_AMULT(p, w[j]);
          /* conj(X) * Y == Y * conj(X) */
