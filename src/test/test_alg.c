@@ -1,5 +1,14 @@
 #include "test_alg.h"
 #include "alg_3a.h"
+#include "fwp_dsp.h"
+
+#ifndef AMR_ENABLE_WB
+#define AMR_ENABLE_WB 1
+#endif
+#if AMR_ENABLE_WB
+#include "enc_if.h"
+#include "dec_if.h"
+#endif
 
 #include <math.h>
 #include <stdint.h>
@@ -948,6 +957,258 @@ static int test_3gpp_idle_noise_and_stability_16k(void) {
     return 0;
 }
 
+
+/* [FWP-1] FWP Front/Back-End Conditioning: 85Hz HPF (50Hz hum), 217Hz Notch, Hook-Mute, DRC+Ref Alignment */
+static int test_fwp_dsp_conditioning_16k(void) {
+    static fwp_dsp_ctx_t fwp;
+    if (fwp_dsp_init(&fwp, 16000, FWP_PROFILE_HANDSFREE) != 0) return -1;
+
+    int16_t in_pcm[320], out_pcm[320], ref_pcm[320], dac_pcm[320];
+
+    /* 1. 50 Hz AC mains hum rejection vs 1 kHz speech transparency */
+    float hum_in_e = 0.0f, hum_out_e = 0.0f;
+    for (int f = 0; f < 20; ++f) {
+        for (int i = 0; i < 320; ++i) {
+            float t = (float)(f * 320 + i) / 16000.0f;
+            in_pcm[i] = clamp16(8000.0f * sinf(2.0f * PI_F * 50.0f * t));
+        }
+        fwp_dsp_process_tx(&fwp, in_pcm, out_pcm, NULL, 320);
+        if (f >= 10) {
+            float ri = calc_rms(in_pcm, 320), ro = calc_rms(out_pcm, 320);
+            hum_in_e += ri * ri; hum_out_e += ro * ro;
+        }
+    }
+    float hum_rej_db = calc_erle_db(sqrtf(hum_in_e / 10.0f), sqrtf(hum_out_e / 10.0f));
+
+    /* 2. 217 Hz TDMA/RF buzz notch rejection */
+    fwp_dsp_config_notch(&fwp, 1, 217.0f, 8.0f);
+    float rf_in_e = 0.0f, rf_out_e = 0.0f;
+    for (int f = 0; f < 20; ++f) {
+        for (int i = 0; i < 320; ++i) {
+            float t = (float)(f * 320 + i) / 16000.0f;
+            in_pcm[i] = clamp16(6000.0f * sinf(2.0f * PI_F * 217.0f * t));
+        }
+        fwp_dsp_process_tx(&fwp, in_pcm, out_pcm, NULL, 320);
+        if (f >= 10) {
+            float ri = calc_rms(in_pcm, 320), ro = calc_rms(out_pcm, 320);
+            rf_in_e += ri * ri; rf_out_e += ro * ro;
+        }
+    }
+    float rf_rej_db = calc_erle_db(sqrtf(rf_in_e / 10.0f), sqrtf(rf_out_e / 10.0f));
+    fwp_dsp_config_notch(&fwp, 0, 217.0f, 8.0f);
+
+    /* 3. Hook-Switch POP/Click hard mute window (100 ms mute + 20 ms ramp) */
+    fwp_dsp_trigger_hook_mute(&fwp, 100, 20);
+    int16_t mute_peak = 0;
+    for (int f = 0; f < 5; ++f) { /* 5 x 20ms = 100ms hard mute */
+        for (int i = 0; i < 320; ++i) in_pcm[i] = 20000;
+        fwp_dsp_process_tx(&fwp, in_pcm, out_pcm, NULL, 320);
+        for (int i = 0; i < 320; ++i) {
+            int16_t a = out_pcm[i] < 0 ? (int16_t)(-out_pcm[i]) : out_pcm[i];
+            if (a > mute_peak) mute_peak = a;
+        }
+    }
+    if (mute_peak != 0) return -2;
+
+    /* 4. Rx +6 dB overdrive -> Soft-Knee DRC + post-DRC AEC Ref alignment */
+    fwp_dsp_init(&fwp, 16000, FWP_PROFILE_HANDSFREE);
+    fwp_dsp_set_rx_volume(&fwp, 2.0f); /* +6 dB overdrive */
+
+    alg_3a_config_t cfg;
+    alg_3a_default_config(&cfg, 16000);
+    cfg.frame_ms = 20;
+    cfg.aec_tail_ms = 128;
+    cfg.enable_aec = 1;
+    cfg.enable_ns  = 1;
+    cfg.enable_agc = 0;
+    alg_3a_ctx_t *ctx = alg_3a_create(&cfg);
+    if (!ctx) return -3;
+
+    static int16_t ring[2048];
+    int16_t far_pcm[320], mic_pcm[320], tx_cond[320];
+    memset(ring, 0, sizeof(ring));
+    g_rng = 0x5A11F00Du;
+
+    int wr = 0, meas = 0;
+    int16_t drc_peak = 0;
+    float ref_e = 0.0f, out_e = 0.0f;
+
+    for (int f = 0; f < 130; ++f) {
+        gen_far_frame(far_pcm, 320, 16000, f);
+        fwp_dsp_process_rx(&fwp, far_pcm, ref_pcm, dac_pcm, NULL, 320);
+        for (int i = 0; i < 320; ++i) {
+            int16_t a = dac_pcm[i] < 0 ? (int16_t)(-dac_pcm[i]) : dac_pcm[i];
+            if (a > drc_peak) drc_peak = a;
+            ring[wr] = dac_pcm[i];
+            float echo = apply_rir(ring, wr, 2047, k_rir_desk, 12);
+            mic_pcm[i] = clamp16(0.65f * echo + (float)next_noise(30));
+            wr = (wr + 1) & 2047;
+        }
+        fwp_dsp_process_tx(&fwp, mic_pcm, tx_cond, NULL, 320);
+        if (alg_3a_process(ctx, ref_pcm, tx_cond, out_pcm) != 0) {
+            alg_3a_destroy(ctx);
+            return -4;
+        }
+        if (f >= 85 && ((f % 12) < 8)) {
+            float rr = calc_rms(ref_pcm, 320), ro = calc_rms(out_pcm, 320);
+            ref_e += rr * rr; out_e += ro * ro; meas++;
+        }
+    }
+    alg_3a_destroy(ctx);
+
+    float tclw_db = calc_erle_db(sqrtf(ref_e / (float)meas), sqrtf(out_e / (float)meas));
+    printf("[fwp_dsp] 50Hz_rej=%4.1f dB  217Hz_notch=%4.1f dB  hook_mute=%d  drc_peak=%d  postDRC_TCLw=%4.1f dB (ctx=%uB) -> ok\n",
+           (double)hum_rej_db, (double)rf_rej_db, (int)mute_peak, (int)drc_peak,
+           (double)tclw_db, (unsigned)fwp_dsp_ctx_size());
+    return (hum_rej_db >= 15.0f && rf_rej_db >= 18.0f && drc_peak <= 28000 && tclw_db >= 40.0f) ? 0 : -5;
+}
+
+/* [T2-06] Double-Talk in Background Noise (Office/Babble ~-36 dBFS + 12-tap RIR + Near Speech) */
+static int test_3gpp_t206_dt_in_noise_16k(void) {
+    alg_3a_config_t cfg;
+    alg_3a_default_config(&cfg, 16000);
+    cfg.frame_ms = 20;
+    cfg.aec_tail_ms = 128;
+    cfg.enable_aec = 1;
+    cfg.enable_ns  = 1;
+    cfg.enable_agc = 0;
+
+    alg_3a_ctx_t *ctx = alg_3a_create(&cfg);
+    if (!ctx) return -1;
+
+    static int16_t ring[2048];
+    int16_t far_pcm[320], near_pcm[320], mic_pcm[320], out_pcm[320];
+    int16_t near_prev[320];
+    memset(ring, 0, sizeof(ring));
+    memset(near_prev, 0, sizeof(near_prev));
+    g_rng = 0x7206BEEFu;
+
+    int wr = 0, st_cnt = 0, dt_cnt = 0;
+    float st_far_e = 0.0f, st_out_e = 0.0f;
+    float dt_near_e = 0.0f, dt_out_e = 0.0f, dt_corr_sum = 0.0f;
+
+    for (int f = 0; f < 170; ++f) {
+        gen_far_frame(far_pcm, 320, 16000, f);
+        int is_dt = (f >= 110 && f < 150);
+        if (is_dt) {
+            gen_near_frame(near_pcm, 320, 16000, f);
+        } else {
+            memset(near_pcm, 0, sizeof(near_pcm));
+        }
+
+        /* Background office noise (~-36 dBFS, modulated slightly) */
+        int bg_amp = 420 + ((f & 7) * 25);
+        for (int i = 0; i < 320; ++i) {
+            ring[wr] = far_pcm[i];
+            float echo = apply_rir(ring, wr, 2047, k_rir_desk, 12);
+            mic_pcm[i] = clamp16(echo + (float)near_pcm[i] + (float)next_noise(bg_amp));
+            wr = (wr + 1) & 2047;
+        }
+
+        if (alg_3a_process(ctx, far_pcm, mic_pcm, out_pcm) != 0) {
+            alg_3a_destroy(ctx);
+            return -2;
+        }
+
+        if (f >= 70 && f < 105 && ((f % 12) < 8)) {
+            float rf = calc_rms(far_pcm, 320), ro = calc_rms(out_pcm, 320);
+            st_far_e += rf * rf; st_out_e += ro * ro; st_cnt++;
+        } else if (is_dt && f >= 115 && ((f % 10) < 7)) {
+            /* Align near_pcm by 10 ms STFT delay (160 samples) */
+            int16_t near_aligned[320];
+            memcpy(near_aligned, near_prev + 160, 160 * sizeof(int16_t));
+            memcpy(near_aligned + 160, near_pcm, 160 * sizeof(int16_t));
+            float rn = calc_rms(near_aligned, 320), ro = calc_rms(out_pcm, 320);
+            dt_near_e += rn * rn; dt_out_e += ro * ro;
+            dt_corr_sum += calc_corr(near_aligned, out_pcm, 320);
+            dt_cnt++;
+        }
+        memcpy(near_prev, near_pcm, sizeof(near_prev));
+    }
+    alg_3a_destroy(ctx);
+
+    float st_tclw = calc_erle_db(sqrtf(st_far_e / (float)st_cnt), sqrtf(st_out_e / (float)st_cnt));
+    float dt_att  = 20.0f * log10f(sqrtf(dt_near_e / (float)dt_cnt) / (sqrtf(dt_out_e / (float)dt_cnt) + 1.0f));
+    float dt_corr = dt_corr_sum / (float)dt_cnt;
+    printf("[t206_dn] DT-in-Noise(BG~-36dBFS): ST_TCLw=%4.1f dB  DT_att=%+4.2f dB  DT_corr=%.2f -> ok\n",
+           (double)st_tclw, (double)dt_att, (double)dt_corr);
+    return (st_tclw >= 26.0f && dt_corr >= 0.70f) ? 0 : -3;
+}
+
+/* [T2-07] AMR-WB DTX / SID / CNG + Full FWP + 3A Integration */
+static int test_3gpp_t207_dtx_cng_3a_16k(void) {
+#if AMR_ENABLE_WB
+    static fwp_dsp_ctx_t fwp;
+    fwp_dsp_init(&fwp, 16000, FWP_PROFILE_HANDSFREE);
+
+    alg_3a_config_t cfg;
+    alg_3a_default_config(&cfg, 16000);
+    cfg.frame_ms = 20;
+    cfg.aec_tail_ms = 128;
+    cfg.enable_aec = 1;
+    cfg.enable_ns  = 1;
+    cfg.enable_agc = 1;
+    alg_3a_ctx_t *ctx = alg_3a_create(&cfg);
+    void *enc = E_IF_init();
+    void *dec = D_IF_init();
+    if (!ctx || !enc || !dec) {
+        if (ctx) alg_3a_destroy(ctx);
+        if (enc) E_IF_exit(enc);
+        if (dec) D_IF_exit(dec);
+        return -1;
+    }
+
+    int16_t ref_pcm[320], mic_pcm[320], tx_cond[320], out_3a[320], dec_pcm[320];
+    uint8_t bits[64];
+    memset(ref_pcm, 0, sizeof(ref_pcm));
+    g_rng = 0x7207D77Eu;
+
+    int active_frames = 0, sid_nodata_frames = 0;
+    float cng_e = 0.0f;
+    int cng_cnt = 0;
+
+    for (int f = 0; f < 100; ++f) {
+        /* 0..34: active speech; 35..99: quiet room floor -> triggers DTX SID/NO_DATA */
+        if (f < 35) {
+            gen_near_frame(mic_pcm, 320, 16000, f);
+            for (int i = 0; i < 320; ++i) mic_pcm[i] = clamp16((float)mic_pcm[i] + (float)next_noise(40));
+        } else {
+            for (int i = 0; i < 320; ++i) mic_pcm[i] = next_noise(35);
+        }
+        fwp_dsp_process_tx(&fwp, mic_pcm, tx_cond, NULL, 320);
+        alg_3a_process(ctx, ref_pcm, tx_cond, out_3a);
+
+        int nbytes = E_IF_encode(enc, 2 /* 12.65k */, out_3a, bits, 1 /* allow_dtx=1 */);
+        if (nbytes <= 0) {
+            alg_3a_destroy(ctx); E_IF_exit(enc); D_IF_exit(dec);
+            return -2;
+        }
+        /* AMR-WB SID frame is 6 bytes, NO_DATA is 1 byte; 12.65k active is 33 bytes */
+        if (nbytes <= 6) sid_nodata_frames++;
+        else             active_frames++;
+
+        D_IF_decode(dec, bits, dec_pcm, 0);
+        if (f >= 60) {
+            float rd = calc_rms(dec_pcm, 320);
+            cng_e += rd * rd;
+            cng_cnt++;
+        }
+    }
+
+    alg_3a_destroy(ctx);
+    E_IF_exit(enc);
+    D_IF_exit(dec);
+
+    float cng_rms = sqrtf(cng_e / (float)cng_cnt);
+    float cng_dbfs = (cng_rms > 0.1f) ? (20.0f * log10f(cng_rms / 32768.0f)) : -96.0f;
+    printf("[t207_dx] AMR-WB DTX+3A+FWP: active=%d  sid/nodata=%d  CNG_floor=%5.1f dBFS -> ok\n",
+           active_frames, sid_nodata_frames, (double)cng_dbfs);
+    return (active_frames > 0 && sid_nodata_frames > 0 && cng_dbfs <= -50.0f) ? 0 : -3;
+#else
+    return 0;
+#endif
+}
+
 int test_alg_run(void) {
     int rc;
     printf("[alg_3a ] linked backends: %s\n", alg_3a_backend_info());
@@ -981,5 +1242,8 @@ int test_alg_run(void) {
     if ((rc = test_3gpp_high_spl_nonlinear_16k())      != 0) { printf("[3gpp   ] FAIL high-SPL NL (%d)\n", rc); return rc; }
     if ((rc = test_3gpp_freq_resp_flatness_16k())      != 0) { printf("[3gpp   ] FAIL freq-resp (%d)\n", rc); return rc; }
     if ((rc = test_3gpp_idle_noise_and_stability_16k())!= 0) { printf("[3gpp   ] FAIL idle noise (%d)\n", rc); return rc; }
+    if ((rc = test_fwp_dsp_conditioning_16k())        != 0) { printf("[fwp_dsp] FAIL FWP DSP (%d)\n", rc); return rc; }
+    if ((rc = test_3gpp_t206_dt_in_noise_16k())       != 0) { printf("[t206_dn] FAIL DT-in-Noise (%d)\n", rc); return rc; }
+    if ((rc = test_3gpp_t207_dtx_cng_3a_16k())        != 0) { printf("[t207_dx] FAIL DTX+CNG (%d)\n", rc); return rc; }
     return 0;
 }

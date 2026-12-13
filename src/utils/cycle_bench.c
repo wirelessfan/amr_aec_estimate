@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "alg_3a.h"
+#include "fwp_dsp.h"
 
 #ifndef AMR_ENABLE_WB
 #define AMR_ENABLE_WB 1
@@ -274,9 +275,13 @@ static void bench_stress_suite(void) {
     if (enc) E_IF_exit(enc);
     if (dec) D_IF_exit(dec);
 
+    static fwp_dsp_ctx_t s_fwp;
+    static int16_t s_ref[320], s_dac[320], s_txc[320];
     const int modes[2] = { 2, 8 };
-    const char *names[2] = { "FD 12.65k + 3A(128ms)", "FD 23.85k + 3A(128ms)" };
+    const char *names[2] = { "FD 12.65k+3A+FWP(128m)", "FD 23.85k+3A+FWP(128m)" };
     for (int m = 0; m < 2; m++) {
+        fwp_dsp_init(&s_fwp, 16000, FWP_PROFILE_HANDSFREE);
+        fwp_dsp_config_notch(&s_fwp, 1, 217.0f, 8.0f);
         alg_3a_config_t cfg;
         alg_3a_default_config(&cfg, 16000);
         cfg.frame_ms = 10;
@@ -300,10 +305,12 @@ static void bench_stress_suite(void) {
             for (int f = 0; f < N_STRESS; f++) {
                 gen_dynamic_frame(f, &lcg, s_far, s_mic);
                 uint32_t t0 = cycle_bench_read();
-                alg_3a_process(st, s_far, s_mic, s_out);
-                alg_3a_process(st, s_far + 160, s_mic + 160, s_out + 160);
-                E_IF_encode(enc, modes[m], s_out, s_bit, 0);
                 D_IF_decode(dec, s_bit, s_dec, 0);
+                fwp_dsp_process_rx(&s_fwp, s_dec, s_ref, s_dac, NULL, 320);
+                fwp_dsp_process_tx(&s_fwp, s_mic, s_txc, NULL, 320);
+                alg_3a_process(st, s_ref, s_txc, s_out);
+                alg_3a_process(st, s_ref + 160, s_txc + 160, s_out + 160);
+                E_IF_encode(enc, modes[m], s_out, s_bit, 0);
                 s_cyc[f] = cycle_bench_elapsed(t0, cycle_bench_read());
             }
             print_stress_stats(names[m], s_cyc, N_STRESS);
@@ -376,6 +383,27 @@ void cycle_bench_run_voice(int n_frames_20ms) {
 
     bench_3a_tail(64,  n_frames_20ms, s_far, s_mic);
     bench_3a_tail(128, n_frames_20ms, s_far, s_mic);
+    {
+        static fwp_dsp_ctx_t s_fwp;
+        static int16_t s_ref[320], s_dac[320], s_tx[320];
+        fwp_dsp_init(&s_fwp, 16000, FWP_PROFILE_HANDSFREE);
+        fwp_dsp_config_notch(&s_fwp, 1, 217.0f, 8.0f);
+        for (int f = 0; f < 3; f++) {
+            fwp_dsp_process_rx(&s_fwp, s_far, s_ref, s_dac, NULL, 320);
+            fwp_dsp_process_tx(&s_fwp, s_mic, s_tx, NULL, 320);
+        }
+        uint64_t fwp_tot = 0u;
+        uint32_t fwp_max = 0u;
+        for (int f = 0; f < n_frames_20ms; f++) {
+            uint32_t t0 = cycle_bench_read();
+            fwp_dsp_process_rx(&s_fwp, s_far, s_ref, s_dac, NULL, 320);
+            fwp_dsp_process_tx(&s_fwp, s_mic, s_tx, NULL, 320);
+            uint32_t dt = cycle_bench_elapsed(t0, cycle_bench_read());
+            fwp_tot += (uint64_t)dt;
+            if (dt > fwp_max) fwp_max = dt;
+        }
+        print_stage("FWP DSP (Tx+Rx+DRC)", fwp_tot, fwp_max, n_frames_20ms);
+    }
 #if defined(BENCH_STRESS) && BENCH_STRESS
     bench_stress_suite();
 #endif
