@@ -14,7 +14,6 @@ else
   GCC_PREFIX := $(if $(TOOLCHAIN_ROOT),$(TOOLCHAIN_ROOT)/bin/arm-none-eabi-,arm-none-eabi-)
 endif
 CC      := $(GCC_PREFIX)gcc$(EXE)
-CXX     := $(GCC_PREFIX)g++$(EXE)
 OBJDUMP := $(GCC_PREFIX)objdump$(EXE)
 OBJCOPY := $(GCC_PREFIX)objcopy$(EXE)
 SIZE    := $(GCC_PREFIX)size$(EXE)
