@@ -201,6 +201,9 @@ static void bench_3a_tail(int tail_ms, int n_frames_20ms, const int16_t *far20, 
 
     uint64_t total = 0u;
     uint32_t max_c = 0u;
+#if defined(__riscv) && defined(RV32_ACE)
+    uint32_t ace_ex0 = ace_read_extra_cycles();
+#endif
     for (int f = 0; f < n_frames_20ms; f++) {
         uint32_t t0 = cycle_bench_read();
         alg_3a_process(st, far20, mic20, s_out);
@@ -213,6 +216,16 @@ static void bench_3a_tail(int tail_ms, int n_frames_20ms, const int16_t *far20, 
     char label[32];
     snprintf(label, sizeof(label), "3A 16k tail=%dms", tail_ms);
     print_stage(label, total, max_c, n_frames_20ms);
+#if defined(__riscv) && defined(RV32_ACE)
+    {
+        uint32_t dex = ace_read_extra_cycles() - ace_ex0;
+        uint64_t raw_tot = (total > (uint64_t)dex) ? (total - (uint64_t)dex) : 0u;
+        double raw_mcps = (((double)raw_tot / (double)n_frames_20ms) * 50.0) / 1.0e6;
+        double ex_mcps  = (((double)dex / (double)n_frames_20ms) * 50.0) / 1.0e6;
+        printf("[bench  ]   -> raw_mcycle=%6.2f MCPS (1-cyc pipe) + ace_0x7c0=%5.2f MCPS (2-cyc pen)\r\n",
+               raw_mcps, ex_mcps);
+    }
+#endif
     alg_3a_deinit(st);
 }
 

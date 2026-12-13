@@ -50,6 +50,20 @@ static inline int32_t ace_kaddw(int32_t a, int32_t b) {
     return out;
 }
 
+typedef struct { int16_t lo, hi; } ace_s16x2_mem_t;
+
+/*
+ * Direct 32-bit word load for packed {int16_t lo, int16_t hi}.
+ * AndesCore D25F hardware and QEMU rv32 support 2-byte-aligned lw natively;
+ * avoids GCC's conservative memcpy byte/halfword expansion (+36% overhead in v1).
+ */
+static inline uint32_t ace_load_s16x2(const int16_t *p) {
+    uint32_t v;
+    const ace_s16x2_mem_t *m = (const ace_s16x2_mem_t *)p;
+    __asm__ ("lw %0, %1" : "=r"(v) : "m"(*m));
+    return v;
+}
+
 typedef double ace_cfloat_t; /* 64-bit FP register holding {float re (lo32), float im (hi32)} */
 typedef struct { float re, im; } ace_cf_mem_t;
 

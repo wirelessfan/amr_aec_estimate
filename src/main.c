@@ -320,6 +320,9 @@ int app_run_tests(void)
     cycle_bench_run_voice(BENCH_FRAMES);
 
     printf("[amr_aec] done, exit code %d\r\n", rc);
+#if defined(__riscv)
+    printf("EXITCODE=%d\r\n", rc);
+#endif
 
     return rc;
 }

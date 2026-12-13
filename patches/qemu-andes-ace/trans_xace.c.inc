@@ -7,23 +7,23 @@
 
 static bool trans_ace_kmada(DisasContext *ctx, arg_ace_kmada *a)
 {
-    TCGv dst = dest_gpr(ctx, a->rd);
+    TCGv dst = tcg_temp_new();
     TCGv acc = get_gpr(ctx, a->rd, EXT_NONE);
     TCGv s1  = get_gpr(ctx, a->rs1, EXT_NONE);
     TCGv s2  = get_gpr(ctx, a->rs2, EXT_NONE);
 
-    gen_helper_ace_kmada(dst, cpu_env, acc, s1, s2);
+    gen_helper_ace_kmada(dst, tcg_env, acc, s1, s2);
     gen_set_gpr(ctx, a->rd, dst);
     return true;
 }
 
 static bool trans_ace_kaddw(DisasContext *ctx, arg_ace_kaddw *a)
 {
-    TCGv dst = dest_gpr(ctx, a->rd);
+    TCGv dst = tcg_temp_new();
     TCGv s1  = get_gpr(ctx, a->rs1, EXT_NONE);
     TCGv s2  = get_gpr(ctx, a->rs2, EXT_NONE);
 
-    gen_helper_ace_kaddw(dst, cpu_env, s1, s2);
+    gen_helper_ace_kaddw(dst, tcg_env, s1, s2);
     gen_set_gpr(ctx, a->rd, dst);
     return true;
 }
@@ -32,11 +32,12 @@ static bool trans_ace_cmac_f32(DisasContext *ctx, arg_ace_cmac_f32 *a)
 {
     REQUIRE_FPU;
     REQUIRE_EXT(ctx, RVD);
-    TCGv_i64 dst = cpu_fpr[a->rd];
+    TCGv_i64 dst = tcg_temp_new_i64();
     TCGv_i64 s1  = cpu_fpr[a->rs1];
     TCGv_i64 s2  = cpu_fpr[a->rs2];
 
-    gen_helper_ace_cmac_f32(dst, cpu_env, dst, s1, s2);
+    gen_helper_ace_cmac_f32(dst, tcg_env, cpu_fpr[a->rd], s1, s2);
+    tcg_gen_mov_i64(cpu_fpr[a->rd], dst);
     mark_fs_dirty(ctx);
     return true;
 }
@@ -45,11 +46,12 @@ static bool trans_ace_cmacc_f32(DisasContext *ctx, arg_ace_cmacc_f32 *a)
 {
     REQUIRE_FPU;
     REQUIRE_EXT(ctx, RVD);
-    TCGv_i64 dst = cpu_fpr[a->rd];
+    TCGv_i64 dst = tcg_temp_new_i64();
     TCGv_i64 s1  = cpu_fpr[a->rs1];
     TCGv_i64 s2  = cpu_fpr[a->rs2];
 
-    gen_helper_ace_cmacc_f32(dst, cpu_env, dst, s1, s2);
+    gen_helper_ace_cmacc_f32(dst, tcg_env, cpu_fpr[a->rd], s1, s2);
+    tcg_gen_mov_i64(cpu_fpr[a->rd], dst);
     mark_fs_dirty(ctx);
     return true;
 }
@@ -58,10 +60,11 @@ static bool trans_ace_cmagsq_f32(DisasContext *ctx, arg_ace_cmagsq_f32 *a)
 {
     REQUIRE_FPU;
     REQUIRE_EXT(ctx, RVD);
-    TCGv_i64 dst = cpu_fpr[a->rd];
+    TCGv_i64 dst = tcg_temp_new_i64();
     TCGv_i64 s1  = cpu_fpr[a->rs1];
 
-    gen_helper_ace_cmagsq_f32(dst, cpu_env, dst, s1);
+    gen_helper_ace_cmagsq_f32(dst, tcg_env, cpu_fpr[a->rd], s1);
+    tcg_gen_mov_i64(cpu_fpr[a->rd], dst);
     mark_fs_dirty(ctx);
     return true;
 }

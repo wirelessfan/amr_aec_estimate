@@ -44,6 +44,8 @@ endif
 CSTD ?= gnu99
 BENCH_STRESS ?= 0
 RV32_ACE ?= 0
+AMR_RV32_ACE_KERNEL ?= 1
+AMR_RV32_ACE_INSN ?= 1
 CFLAGS_EXTRA ?=
 
 OPT ?= $(if $(filter debug,$(CONFIG)),-Og,-O2)
@@ -79,7 +81,7 @@ endif
 # （比如各模块 .mk 里的开关）也会算进指纹。比对在 Makefile 末尾、make 解析阶段执行：
 # 放在目标的 order-only 前置里不行，make 进入目标时已经缓存了 .o 的时间戳。
 BUILD_FLAGS = $(ARCH_FLAGS) $(OPT) $(CFLAGS_EXTRA) $(CSTD) $(PRINTF_FLOAT) $(ALG_PRESET) \
-              $(AEC_IMPL) $(NS_IMPL) $(AGC_IMPL) $(AECM_NEON) $(SPEEX_FIXED) $(SPEEX_NEON) $(AMR_NEON) $(CMSIS_DSP) $(BENCH_STRESS) $(RV32_ACE) $(AMR_ENABLE_NB) $(AMR_ENABLE_WB)
+              $(AEC_IMPL) $(NS_IMPL) $(AGC_IMPL) $(AECM_NEON) $(SPEEX_FIXED) $(SPEEX_NEON) $(AMR_NEON) $(CMSIS_DSP) $(BENCH_STRESS) $(RV32_ACE) $(AMR_RV32_ACE_KERNEL) $(AMR_RV32_ACE_INSN) $(AMR_ENABLE_NB) $(AMR_ENABLE_WB)
 BUILD_STAMP := $(BUILD)/.flags
 # 指纹作为命令行参数传给 scripts/sync-flags.sh（$(shell) 里拿不到 make 导出的变量）。
 # 去掉引号字符：引号会破坏传给 shell 的命令行。

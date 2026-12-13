@@ -21,7 +21,13 @@
 static inline int32_t dsp_smlad(uint32_t a, uint32_t b, int32_t acc)
 {
 #if defined(AMR_RV32_ACE) && defined(__riscv) && defined(RV32_ACE)
+#if defined(AMR_RV32_ACE_INSN) && (AMR_RV32_ACE_INSN == 0)
+    int16_t a0 = (int16_t)(a & 0xFFFFu), a1 = (int16_t)(a >> 16);
+    int16_t b0 = (int16_t)(b & 0xFFFFu), b1 = (int16_t)(b >> 16);
+    return acc + (int32_t)a0 * (int32_t)b0 + (int32_t)a1 * (int32_t)b1;
+#else
     return ace_kmada(acc, a, b);
+#endif
 #else
     return (int32_t)__SMLAD(a, b, acc);
 #endif
@@ -30,7 +36,14 @@ static inline int32_t dsp_smlad(uint32_t a, uint32_t b, int32_t acc)
 static inline int32_t dsp_qadd(int32_t a, int32_t b)
 {
 #if defined(AMR_RV32_ACE) && defined(__riscv) && defined(RV32_ACE)
+#if defined(AMR_RV32_ACE_INSN) && (AMR_RV32_ACE_INSN == 0)
+    int64_t sum = (int64_t)a + (int64_t)b;
+    if (sum > 0x7FFFFFFFLL) return 0x7FFFFFFF;
+    if (sum < -0x80000000LL) return (int32_t)0x80000000;
+    return (int32_t)sum;
+#else
     return ace_kaddw(a, b);
+#endif
 #else
     return (int32_t)__QADD(a, b);
 #endif
@@ -38,9 +51,13 @@ static inline int32_t dsp_qadd(int32_t a, int32_t b)
 
 static inline uint32_t load_s16x2(const Word16 *p)
 {
+#if defined(AMR_RV32_ACE) && defined(__riscv) && defined(RV32_ACE)
+    return ace_load_s16x2(p);
+#else
     uint32_t v;
     memcpy(&v, p, sizeof(v));
     return v;
+#endif
 }
 
 Word32 amrwb_dot_s16_cm4(const Word16 *a, const Word16 *b, int len)

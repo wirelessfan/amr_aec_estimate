@@ -159,8 +159,8 @@ static const VMStateDescription vmstate_ace = {
     patch_once(
         riscv / "translate.c",
         "decode_xandes_ace,",
-        r"(decode_insn32,)",
-        r"\1\n            decode_xandes_ace,",
+        r"(\{ always_true_p, decode_insn32 \},?\n)",
+        r"\1    { always_true_p, decode_xandes_ace },\n",
         "hook decode_xandes_ace in decode_opc() decoders[]",
     )
 

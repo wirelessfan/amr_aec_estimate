@@ -65,15 +65,18 @@ AndesCore D25F 原生支持 **ACE（Andes Custom Extension™）**，允许 SoC 
 
 ---
 
-## 5. 预期收益推演（理论推算，待自定义 QEMU `10.2.50` 实测回填）
+## 5. 实测对账（QEMU `10.2.0`，`-O3 -icount shift=0`）与 v1-fix / v2 预期
 
-> **状态声明**：下表右列为**架构级理论推算区间，非实测数据**。其中 **v1 原型（5 条指令）**覆盖 `vo-amrwbenc` 6 个定点内核与 `mdf.c` 频域复数内环，`kiss_fft.c` 与 `opencore-amrwb` 解码尚未接入（留待 v2 补 `ace.bfly2.f32` 与解码内核）。实测数据将在自定义 QEMU `10.2.50` 运行 `RV32_ACE=1` 后回填替代。
+> **实测状态**：第一轮（`5ea5411`，v1）已由 GLM 在 Ubuntu 22.04 + QEMU `10.2.0` + gcc `10.2.0` 上完成全量实测（原始日志见 `docs/review/riscv-ace-fix/log_ace0.txt`、`log_ace1.txt` 与 `docs/review/2026-12-13-riscv-ace-measured-tables.md`）：
+> - **TS 26.174 + CSR `0x7C1`**：编解码与 `ACE=0` 逐帧一致，**`kmada_sat_events = 0`（ZERO-SAT ok）**，实证 2 抽头 `ace.kmada` 与 1 抽头 `L_mac` 在全套矢量上等价；10 项 3GPP/FWP 用例全 PASS。
+> - **v1 负收益根因**：`amrwb_enc_cm4.c` 中 `load_s16x2()` 漏改仍走 `memcpy(&v, p, 4)`，在 RV32 `-mstrict-align` 下每次 `ace.kmada` 前被展开成多条 `lbu`/`lhu`+移位拼接指令，导致 AMR-WB Enc 倒退 `+36.2%`。已在 **v1-fix** 中替换为 `ace_load_s16x2` 直出 `lw`，并增加 `AMR_RV32_ACE_KERNEL` / `AMR_RV32_ACE_INSN` A/B 开关及 3A `raw_mcycle`（1 拍流水）拆账打印，待第二轮实测回填。
 
-| 模块 | RV32IMAFDC 实测（`RV32_ACE=0`） | D25F + ACE **推算区间**（满配 v2，含 `bfly2`+解码） | v1 原型（5 指令）预期落点（待实测） | 核心原因 |
-| :--- | :---: | :---: | :---: | :--- |
-| **AMR-WB 12.65k Enc** | 82.56 MCPS | ~40–46 MCPS（推算 ~1.9×） | 待实测回填（已接入 6 个内核） | `ace.kmada`/`kaddw` 消除饱和开销并 2 抽头并行 |
-| **AMR-WB 12.65k Dec** | 16.94 MCPS | ~10–12 MCPS（推算 ~1.5×） | ~16.94 MCPS（v1 未改解码器） | v2 再接入 `synthesis_amr_wb` / `Pred_lt4` |
-| **SpeexDSP 3A（128 ms）** | 60.55 MCPS | ~24–30 MCPS（推算 ~2.2×） | 待实测回填（已接入 `mdf.c`，`kiss_fft.c` 未改） | v1 先验证 `mdf.c` 复数乘加；v2 再补 `ace.bfly2.f32` |
-| **FWP DSP（Tx+Rx+DRC）** | 2.02 MCPS | 2.02 MCPS（1.0×） | 2.02 MCPS | 保持不变 |
-| **标称全双工合计（128 ms）** | **162.07 MCPS**（40.5%） | ~76–90 MCPS（推算） | **待自定义 QEMU 10.2.50 实测回填** | — |
-| **200 帧压测峰值（23.85k）** | **186.92 MCPS**（46.7%） | ~90–105 MCPS（推算） | **待自定义 QEMU 10.2.50 实测回填** | — |
+| 模块 | `RV32_ACE=0` 实测（QEMU 10.2.0） | `RV32_ACE=1` v1 实测（`memcpy` 未修） | `RV32_ACE=1` v1-fix（直出 `lw`） | 满配 v2 理论推算（含 `bfly2` + 解码） |
+| :--- | :---: | :---: | :---: | :---: |
+| **AMR-WB 12.65k Enc** | 83.18 MCPS | 113.26 MCPS（+36.2%） | 待第二轮实测 | ~40–46 MCPS（推算） |
+| **AMR-WB 12.65k Dec** | 16.74 MCPS | 16.74 MCPS（0%，未改） | 16.74 MCPS（未改） | ~10–12 MCPS（推算） |
+| **SpeexDSP 3A（64 ms）** | 50.80 MCPS | **46.97 MCPS（−7.5%）** | 待第二轮实测（附 1 拍/2 拍拆账） | — |
+| **SpeexDSP 3A（128 ms）** | 61.25 MCPS | **54.37 MCPS（−11.2%）** | 待第二轮实测（附 1 拍/2 拍拆账） | ~24–30 MCPS（推算） |
+| **FWP DSP（Tx+Rx+DRC）** | 2.25 MCPS | 2.25 MCPS（0%） | 2.25 MCPS | 2.25 MCPS |
+| **标称全双工合计（128 ms）** | **163.42 MCPS** | 186.62 MCPS（+14.2%） | **待第二轮实测** | ~76–90 MCPS（推算） |
+| **200 帧压测（FD 12.65k / 23.85k avg）** | 165.11 / 173.97 MCPS | 188.30 / 194.08 MCPS | **待第二轮实测** | ~90–105 MCPS（推算） |
