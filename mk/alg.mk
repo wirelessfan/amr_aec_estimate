@@ -71,7 +71,7 @@ ALG_3P_CFLAGS := $(ARCH_FLAGS) $(ALG_CM4_CFLAGS) $(OPT) $(CFLAGS_EXTRA) -std=c11
 # 1. SpeexDSP (src/alg/speexdsp)
 # -----------------------------------------------------------------------------
 SPEEX_NEEDED :=
-SPEEX_DEFS := -DUSE_KISS_FFT -DEXPORT=
+SPEEX_DEFS := -DUSE_KISS_FFT -DEXPORT= $(if $(filter 1,$(RV32_ACE)),-DRV32_ACE=1 -I$(SRC)/alg,)
 ifeq ($(SPEEX_FIXED),1)
   SPEEX_DEFS += -DFIXED_POINT
 else
@@ -121,7 +121,6 @@ ifdef SPEEX_NEEDED
     endif
     CMSIS_DSP_DIR := $(ALG_ROOT)/cmsis_dsp
     SPEEX_DEFS += -DUSE_CMSIS_DSP -DARM_MATH_CM4 -DARM_MATH_LOOPUNROLL
-    SPEEX_DEFS += $(if $(filter 1,$(RV32_ACE)),-DRV32_ACE=1 -I$(SRC)/alg,)
 SPEEX_INC  += -I$(CMSIS_DSP_DIR)/Include
     SPEEX_SRCS += $(SPEEX_DIR)/libspeexdsp/kiss_fft_cmsis.c
     CMSIS_DSP_SRCS := \
