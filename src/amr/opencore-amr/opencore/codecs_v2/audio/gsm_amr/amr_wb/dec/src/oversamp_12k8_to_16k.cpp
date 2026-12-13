@@ -1,6 +1,23 @@
 #if defined(AMR_RV32_ACE) && defined(__riscv) && defined(RV32_ACE) && (!defined(AMR_RV32_ACE_INSN) || AMR_RV32_ACE_INSN != 0)
 #include "rv32_ace.h"
 #endif
+#if defined(AMR_CM4_DSP) && defined(__ARM_FEATURE_DSP)
+#include <stdint.h>
+#include <string.h>
+static inline uint32_t cm4_dec_load_s16x2(const int16_t *p) {
+    uint32_t v; memcpy(&v, p, sizeof(v)); return v;
+}
+static inline int32_t cm4_dec_smlad(int32_t acc, uint32_t a, uint32_t b) {
+    int32_t r;
+    __asm__("smlad %0, %1, %2, %3" : "=r"(r) : "r"(a), "r"(b), "r"(acc));
+    return r;
+}
+static inline int32_t cm4_dec_qadd(int32_t a, int32_t b) {
+    int32_t r;
+    __asm__("qadd %0, %1, %2" : "=r"(r) : "r"(a), "r"(b));
+    return r;
+}
+#endif
 /* ------------------------------------------------------------------
  * Copyright (C) 1998-2009 PacketVideo
  *
@@ -274,7 +291,7 @@ int16 AmrWbInterpol(                      /* return result of interpolation */
 )
 {
     int32 L_sum;
-    const int16 *pt_fir = fir;
+    const int16_t *pt_fir = fir;
 
     int16 tmp1, tmp2, tmp3, tmp4;
     int16 *pt_x = x - nb_coef - (nb_coef << 1) + 1;
@@ -295,6 +312,24 @@ int16 AmrWbInterpol(                      /* return result of interpolation */
     L_sum = ace_kmada(L_sum, ace_load_s16x2(pt_x + 22), ace_load_s16x2(pt_fir + 22));
     L_sum = ace_kaddw(L_sum, L_sum);
     L_sum = ace_kaddw(L_sum, L_sum);
+    return ((int16)(L_sum >> 16));
+#elif defined(AMR_CM4_DSP) && defined(__ARM_FEATURE_DSP)
+    (void)tmp1; (void)tmp2; (void)tmp3; (void)tmp4;
+    L_sum = 0x00002000L;
+    L_sum = cm4_dec_smlad(L_sum, cm4_dec_load_s16x2(pt_x +  0), cm4_dec_load_s16x2(pt_fir +  0));
+    L_sum = cm4_dec_smlad(L_sum, cm4_dec_load_s16x2(pt_x +  2), cm4_dec_load_s16x2(pt_fir +  2));
+    L_sum = cm4_dec_smlad(L_sum, cm4_dec_load_s16x2(pt_x +  4), cm4_dec_load_s16x2(pt_fir +  4));
+    L_sum = cm4_dec_smlad(L_sum, cm4_dec_load_s16x2(pt_x +  6), cm4_dec_load_s16x2(pt_fir +  6));
+    L_sum = cm4_dec_smlad(L_sum, cm4_dec_load_s16x2(pt_x +  8), cm4_dec_load_s16x2(pt_fir +  8));
+    L_sum = cm4_dec_smlad(L_sum, cm4_dec_load_s16x2(pt_x + 10), cm4_dec_load_s16x2(pt_fir + 10));
+    L_sum = cm4_dec_smlad(L_sum, cm4_dec_load_s16x2(pt_x + 12), cm4_dec_load_s16x2(pt_fir + 12));
+    L_sum = cm4_dec_smlad(L_sum, cm4_dec_load_s16x2(pt_x + 14), cm4_dec_load_s16x2(pt_fir + 14));
+    L_sum = cm4_dec_smlad(L_sum, cm4_dec_load_s16x2(pt_x + 16), cm4_dec_load_s16x2(pt_fir + 16));
+    L_sum = cm4_dec_smlad(L_sum, cm4_dec_load_s16x2(pt_x + 18), cm4_dec_load_s16x2(pt_fir + 18));
+    L_sum = cm4_dec_smlad(L_sum, cm4_dec_load_s16x2(pt_x + 20), cm4_dec_load_s16x2(pt_fir + 20));
+    L_sum = cm4_dec_smlad(L_sum, cm4_dec_load_s16x2(pt_x + 22), cm4_dec_load_s16x2(pt_fir + 22));
+    L_sum = cm4_dec_qadd(L_sum, L_sum);
+    L_sum = cm4_dec_qadd(L_sum, L_sum);
     return ((int16)(L_sum >> 16));
 #endif
 

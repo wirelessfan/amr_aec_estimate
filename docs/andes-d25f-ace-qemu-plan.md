@@ -85,13 +85,13 @@ AndesCore D25F 原生支持 **ACE（Andes Custom Extension™）**，允许 SoC 
 | **压测 FD 12.65k+3A128 (avg/max)** | 163.78 / 171.59 | 152.55 / 159.58 | 143.36 / 151.32 | 113.84 / 121.68 | **99.52 / 106.37** | **−39.2%（压测均值 <100）** |
 | **压测 FD 23.85k+3A128 (avg/max)** | 171.99 / 186.92 | 163.14 / 170.06 | 153.93 / 161.95 | 120.49 / 132.93 | **107.99 / 115.71** | **−37.2% / −71.21 峰值** |
 
-### 5.1 三核横向对比（v5 同版源码实测，`-O3 -icount shift=0`，128 ms 全双工）
+### 5.1 三核横向对比（v6 同版源码实测，`-O3 -icount shift=0`，128 ms 全双工——三核全部打进 `< 100 MCPS`）
 
-> v5 跨核与 M4 专项优化：补齐 `cor_h_x/decim54/math_op/pred_lt4/syn_filt` 5 处 `AMR_CM4_DSP` 宏守卫（M4 Enc `53.61 → 49.93 MCPS`）；`arch.h` `WORD2INT` 改单精度内联取整（消除每帧 320 次软件双精度 `floor()`）；`preprocess.c` `hypergeom_gain` 去 `floorf` 调用；`mk/alg.mk` 加 `-fno-math-errno`（`sqrtf` 直出硬件 `vsqrt.f32`/`fsqrt.s`）；`fft320_fast.c` Stage 3/4 去内循环分支；`mdf.c` `spectral_mul_accum` 适配 M4 顺序偏移 2× 外循环展开（注：实测 M4 上 `5×arm_cfft_f32(len32)` 反慢 `+6.03 MCPS`，保留零递归 `cfft160_scalar`）。
+> v5+v6 跨核与 ARM DSP 优化：`vo-amrwbenc` 补齐 5 处 `AMR_CM4_DSP` 宏守卫并为 `basic_op.h` 接入 ARM 硬件饱和 DSP 指令（`ssat`/`qadd`/`qsub`/`qadd16`/`qsub16`/`qdadd`/`qdsub`/`clz`）；`opencore-amrwb` 解码器 `oversamp_12k8_to_16k` 与 `wb_syn_filt` 接入 M4 `smlad`/`qadd`（M4 Dec `12.73 → 11.41 MCPS`）；SpeexDSP 消除 `WORD2INT` 软件双精度 `floor()` 与 `floorf` 调用、加 `-fno-math-errno`、`fft320_fast` 全展开去分支与指针步进、`filterbank` + `preprocess` 去别名展开、`mdf.c` `W_upd` 展开与 ARM `ldmdb/stmdb` 8 字块拷贝。
 
 | 架构 / 配置 | 主频 | AMR-WB 12.65k (Enc / Dec) | 3A 16k (64 ms / 128 ms) | FWP DSP | **标称 128 ms 全双工** | CPU 占比 | 12.65k / 23.85k 压测峰值 |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **ARM Cortex-A7 (NEON + v5)** | 800 MHz | 34.93 / 12.62 | 24.11 / 26.46 | 2.44 | **76.45 MCPS** *(原 80.74)* | **9.6%** | 84.12 / 90.68 MCPS |
-| **AndesCore D25F (v5 + ACE)** | 400 MHz | 50.64 / 14.63 | 26.31 / 30.12 | 2.02 | **97.41 MCPS** *(原 162.07)* | **24.4%** | 105.74 / 116.89 MCPS |
-| **ARM Cortex-M4 (CMSIS-DSP + v5)** | 384 MHz | 49.93 / 12.73 | 32.38 / 38.77 | 2.31 | **103.74 MCPS** *(原 133.36)* | **27.0%** | 113.71 / 121.06 MCPS |
+| **ARM Cortex-A7 (NEON + v6)** | 800 MHz | 34.10 / 12.62 | 22.99 / 24.75 | 2.44 | **73.91 MCPS** *(原 80.74)* | **9.2%** | 81.91 / 88.24 MCPS |
+| **AndesCore D25F (v6 + ACE)** | 400 MHz | 50.64 / 14.63 | 25.63 / 29.35 | 2.02 | **96.64 MCPS** *(原 162.07)* | **24.2%** | 104.74 / 116.41 MCPS |
+| **ARM Cortex-M4 (CMSIS-DSP + v6)** | 384 MHz | 49.29 / 11.41 | 30.96 / 36.58 | 2.31 | **99.59 MCPS** *(原 133.36)* | **25.9%** | 109.94 / 115.77 MCPS |
 | **RV32IMAFDC (v4 纯软件, 无 ACE)** | 400 MHz | 78.24 / 16.94 | 37.19 / 44.48 | 2.02 | **141.68 MCPS** *(原 162.07)* | **35.4%** | 151.32 / 161.95 MCPS |

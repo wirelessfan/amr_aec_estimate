@@ -66,6 +66,9 @@
 #include "fftwrap.h"
 #include "filterbank.h"
 #include "math_approx.h"
+#if defined(USE_CMSIS_DSP) && !defined(FIXED_POINT)
+#include "arm_math.h"
+#endif
 #include "os_support.h"
 
 #define LOUDNESS_EXP 5.f
@@ -671,8 +674,23 @@ static void preprocess_analysis(SpeexPreprocessState *st, spx_int16_t *x)
       st->inbuf[i]=x[N4+i];
 
    /* Windowing */
+#ifndef FIXED_POINT
+   {
+      float * restrict fr = st->frame;
+      const float * restrict win = st->window;
+      int n2 = 2 * N;
+      for (i = 0; i + 3 < n2; i += 4) {
+         fr[i]     *= win[i];
+         fr[i + 1] *= win[i + 1];
+         fr[i + 2] *= win[i + 2];
+         fr[i + 3] *= win[i + 3];
+      }
+      for (; i < n2; i++) fr[i] *= win[i];
+   }
+#else
    for (i=0;i<2*N;i++)
       st->frame[i] = MULT16_16_Q15(st->frame[i], st->window[i]);
+#endif
 
 #ifdef FIXED_POINT
    {
@@ -690,8 +708,12 @@ static void preprocess_analysis(SpeexPreprocessState *st, spx_int16_t *x)
 
    /* Power spectrum */
    ps[0]=MULT16_16(st->ft[0],st->ft[0]);
+#if defined(USE_CMSIS_DSP) && !defined(FIXED_POINT)
+   arm_cmplx_mag_squared_f32((const float *)&st->ft[1], (float *)&ps[1], (uint32_t)(N - 1));
+#else
    for (i=1;i<N;i++)
       ps[i]=MULT16_16(st->ft[2*i-1],st->ft[2*i-1]) + MULT16_16(st->ft[2*i],st->ft[2*i]);
+#endif
    for (i=0;i<N;i++)
       st->ps[i] = PSHR32(st->ps[i], 2*st->frame_shift);
 
@@ -978,11 +1000,27 @@ EXPORT int speex_preprocess_run(SpeexPreprocessState *st, spx_int16_t *x)
    }
 
    /* Apply computed gain */
+#ifndef FIXED_POINT
+   {
+      float * restrict ft = st->ft;
+      const float * restrict g2 = st->gain2;
+      for (i = 1; i + 1 < N; i += 2) {
+         float ga = g2[i], gb = g2[i + 1];
+         ft[2 * i - 1] *= ga; ft[2 * i]     *= ga;
+         ft[2 * i + 1] *= gb; ft[2 * i + 2] *= gb;
+      }
+      for (; i < N; i++) {
+         float ga = g2[i];
+         ft[2 * i - 1] *= ga; ft[2 * i] *= ga;
+      }
+   }
+#else
    for (i=1;i<N;i++)
    {
       st->ft[2*i-1] = MULT16_16_P15(st->gain2[i],st->ft[2*i-1]);
       st->ft[2*i] = MULT16_16_P15(st->gain2[i],st->ft[2*i]);
    }
+#endif
    st->ft[0] = MULT16_16_P15(st->gain2[0],st->ft[0]);
    st->ft[2*N-1] = MULT16_16_P15(st->gain2[N-1],st->ft[2*N-1]);
 
@@ -1016,8 +1054,23 @@ EXPORT int speex_preprocess_run(SpeexPreprocessState *st, spx_int16_t *x)
 #endif
 
    /* Synthesis window (for WOLA) */
+#ifndef FIXED_POINT
+   {
+      float * restrict fr = st->frame;
+      const float * restrict win = st->window;
+      int n2 = 2 * N;
+      for (i = 0; i + 3 < n2; i += 4) {
+         fr[i]     *= win[i];
+         fr[i + 1] *= win[i + 1];
+         fr[i + 2] *= win[i + 2];
+         fr[i + 3] *= win[i + 3];
+      }
+      for (; i < n2; i++) fr[i] *= win[i];
+   }
+#else
    for (i=0;i<2*N;i++)
       st->frame[i] = MULT16_16_Q15(st->frame[i], st->window[i]);
+#endif
 
    /* Perform overlap and add */
    for (i=0;i<N3;i++)

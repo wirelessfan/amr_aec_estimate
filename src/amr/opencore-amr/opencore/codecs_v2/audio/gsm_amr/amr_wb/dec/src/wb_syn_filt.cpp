@@ -1,6 +1,23 @@
 #if defined(AMR_RV32_ACE) && defined(__riscv) && defined(RV32_ACE) && (!defined(AMR_RV32_ACE_INSN) || AMR_RV32_ACE_INSN != 0)
 #include "rv32_ace.h"
 #endif
+#if defined(AMR_CM4_DSP) && defined(__ARM_FEATURE_DSP)
+#include <stdint.h>
+#include <string.h>
+static inline uint32_t cm4_dec_load_s16x2(const int16_t *p) {
+    uint32_t v; memcpy(&v, p, sizeof(v)); return v;
+}
+static inline int32_t cm4_dec_smlad(int32_t acc, uint32_t a, uint32_t b) {
+    int32_t r;
+    __asm__("smlad %0, %1, %2, %3" : "=r"(r) : "r"(a), "r"(b), "r"(acc));
+    return r;
+}
+static inline int32_t cm4_dec_qadd(int32_t a, int32_t b) {
+    int32_t r;
+    __asm__("qadd %0, %1, %2" : "=r"(r) : "r"(a), "r"(b));
+    return r;
+}
+#endif
 /* ------------------------------------------------------------------
  * Copyright (C) 1998-2009 PacketVideo
  *
@@ -153,7 +170,7 @@ void wb_syn_filt(
         uint32_t a6 = ace_load_s16x2(&a_rev[12]);
         uint32_t a7 = ace_load_s16x2(&a_rev[14]);
         for (int k = 0; k < lg; k++) {
-            const int16 *py = &yy[k - 16];
+            const int16_t *py = &yy[k - 16];
             int32_t dot = -((int32_t)x[k] << 11);
             dot = ace_kmada(dot, ace_load_s16x2(py +  0), a0);
             dot = ace_kmada(dot, ace_load_s16x2(py +  2), a1);
@@ -167,6 +184,40 @@ void wb_syn_filt(
             dot = ace_kaddw(dot, dot);
             dot = ace_kaddw(dot, dot);
             dot = ace_kaddw(dot, dot);
+            y[k] = yy[k] = amr_wb_round(-dot);
+        }
+        if (update) {
+            pv_memcpy(mem, &y[lg - 16], 16 * sizeof(*y));
+        }
+        return;
+    }
+#elif defined(AMR_CM4_DSP) && defined(__ARM_FEATURE_DSP)
+    if (m == 16) {
+        int16 a_rev[16];
+        for (int k = 0; k < 16; k++) a_rev[k] = a[16 - k];
+        uint32_t a0 = cm4_dec_load_s16x2(&a_rev[0]);
+        uint32_t a1 = cm4_dec_load_s16x2(&a_rev[2]);
+        uint32_t a2 = cm4_dec_load_s16x2(&a_rev[4]);
+        uint32_t a3 = cm4_dec_load_s16x2(&a_rev[6]);
+        uint32_t a4 = cm4_dec_load_s16x2(&a_rev[8]);
+        uint32_t a5 = cm4_dec_load_s16x2(&a_rev[10]);
+        uint32_t a6 = cm4_dec_load_s16x2(&a_rev[12]);
+        uint32_t a7 = cm4_dec_load_s16x2(&a_rev[14]);
+        for (int k = 0; k < lg; k++) {
+            const int16_t *py = &yy[k - 16];
+            int32_t dot = -((int32_t)x[k] << 11);
+            dot = cm4_dec_smlad(dot, cm4_dec_load_s16x2(py +  0), a0);
+            dot = cm4_dec_smlad(dot, cm4_dec_load_s16x2(py +  2), a1);
+            dot = cm4_dec_smlad(dot, cm4_dec_load_s16x2(py +  4), a2);
+            dot = cm4_dec_smlad(dot, cm4_dec_load_s16x2(py +  6), a3);
+            dot = cm4_dec_smlad(dot, cm4_dec_load_s16x2(py +  8), a4);
+            dot = cm4_dec_smlad(dot, cm4_dec_load_s16x2(py + 10), a5);
+            dot = cm4_dec_smlad(dot, cm4_dec_load_s16x2(py + 12), a6);
+            dot = cm4_dec_smlad(dot, cm4_dec_load_s16x2(py + 14), a7);
+            dot = cm4_dec_qadd(dot, dot);
+            dot = cm4_dec_qadd(dot, dot);
+            dot = cm4_dec_qadd(dot, dot);
+            dot = cm4_dec_qadd(dot, dot);
             y[k] = yy[k] = amr_wb_round(-dot);
         }
         if (update) {

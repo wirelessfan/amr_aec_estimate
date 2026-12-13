@@ -31,7 +31,16 @@
 
 #define  static_vo  static __inline
 
+#if defined(__ARM_FEATURE_DSP)
+static_vo Word16 vo_arm_ssat16(Word32 x) {
+	Word32 r;
+	__asm__("ssat %0, #16, %1" : "=r"(r) : "r"(x));
+	return (Word16)r;
+}
+#define saturate(L_var1) vo_arm_ssat16((Word32)(L_var1))
+#else
 #define saturate(L_var1) (((L_var1) > 0X00007fffL) ? (MAX_16): (((L_var1) < (Word32) 0xffff8000L) ? (MIN_16): ((L_var1) & 0xffff)))
+#endif
 
 #define abs_s(x)       ((Word16)(((x) != MIN_16) ? (((x) >= 0) ? (x) : (-(x))) : MAX_16))  /* Short abs,           1   */
 #define L_deposit_h(x) (((Word32)(x)) << 16)                                               /* 16 bit var1 -> MSB,     2 */
@@ -125,11 +134,17 @@ static_vo Word16 norm_l (Word32 L_var1);           				/* Long norm,            
 */
 static_vo Word16 add (Word16 var1, Word16 var2)
 {
+#if defined(__ARM_FEATURE_DSP)
+	Word32 r;
+	__asm__("qadd16 %0, %1, %2" : "=r"(r) : "r"(var1), "r"(var2));
+	return (Word16)r;
+#else
 	Word16 var_out;
 	Word32 L_sum;
 	L_sum = (Word32) var1 + var2;
 	var_out = saturate (L_sum);
 	return (var_out);
+#endif
 }
 
 /*___________________________________________________________________________
@@ -168,11 +183,17 @@ static_vo Word16 add (Word16 var1, Word16 var2)
 
 static_vo Word16 sub (Word16 var1, Word16 var2)
 {
+#if defined(__ARM_FEATURE_DSP)
+	Word32 r;
+	__asm__("qsub16 %0, %1, %2" : "=r"(r) : "r"(var1), "r"(var2));
+	return (Word16)r;
+#else
 	Word16 var_out;
 	Word32 L_diff;
 	L_diff = (Word32) var1 - var2;
 	var_out = saturate (L_diff);
 	return (var_out);
+#endif
 }
 
 /*___________________________________________________________________________
@@ -384,6 +405,11 @@ static_vo Word16 mult (Word16 var1, Word16 var2)
 
 static_vo Word32 L_mult (Word16 var1, Word16 var2)
 {
+#if defined(__ARM_FEATURE_DSP)
+	Word32 p, r;
+	__asm__("smulbb %0, %2, %3\n\tqadd %1, %0, %0" : "=&r"(p), "=r"(r) : "r"(var1), "r"(var2));
+	return r;
+#else
 	Word32 L_var_out;
 	L_var_out = (Word32) var1 *(Word32) var2;
 	if (L_var_out != (Word32) 0x40000000L)
@@ -395,6 +421,7 @@ static_vo Word32 L_mult (Word16 var1, Word16 var2)
 		L_var_out = MAX_32;
 	}
 	return (L_var_out);
+#endif
 }
 
 /*___________________________________________________________________________
@@ -476,11 +503,17 @@ static_vo Word16 voround (Word32 L_var1)
 
 static_vo Word32 L_mac (Word32 L_var3, Word16 var1, Word16 var2)
 {
+#if defined(__ARM_FEATURE_DSP)
+	Word32 p, r;
+	__asm__("smulbb %0, %2, %3\n\tqdadd %1, %4, %0" : "=&r"(p), "=r"(r) : "r"(var1), "r"(var2), "r"(L_var3));
+	return r;
+#else
 	Word32 L_var_out;
 	Word32 L_product;
 	L_product = ((var1 * var2) << 1);
 	L_var_out = L_add (L_var3, L_product);
 	return (L_var_out);
+#endif
 }
 
 /*___________________________________________________________________________
@@ -522,11 +555,17 @@ static_vo Word32 L_mac (Word32 L_var3, Word16 var1, Word16 var2)
 
 static_vo Word32 L_msu (Word32 L_var3, Word16 var1, Word16 var2)
 {
+#if defined(__ARM_FEATURE_DSP)
+	Word32 p, r;
+	__asm__("smulbb %0, %2, %3\n\tqdsub %1, %4, %0" : "=&r"(p), "=r"(r) : "r"(var1), "r"(var2), "r"(L_var3));
+	return r;
+#else
 	Word32 L_var_out;
 	Word32 L_product;
 	L_product = (var1 * var2)<<1;
 	L_var_out = L_sub (L_var3, L_product);
 	return (L_var_out);
+#endif
 }
 
 /*___________________________________________________________________________
@@ -563,6 +602,11 @@ static_vo Word32 L_msu (Word32 L_var3, Word16 var1, Word16 var2)
 
 static_vo Word32 L_add (Word32 L_var1, Word32 L_var2)
 {
+#if defined(__ARM_FEATURE_DSP)
+	Word32 r;
+	__asm__("qadd %0, %1, %2" : "=r"(r) : "r"(L_var1), "r"(L_var2));
+	return r;
+#else
 	Word32 L_var_out;
 	L_var_out = L_var1 + L_var2;
 	if (((L_var1 ^ L_var2) & MIN_32) == 0)
@@ -573,6 +617,7 @@ static_vo Word32 L_add (Word32 L_var1, Word32 L_var2)
 		}
 	}
 	return (L_var_out);
+#endif
 }
 
 /*___________________________________________________________________________
@@ -609,6 +654,11 @@ static_vo Word32 L_add (Word32 L_var1, Word32 L_var2)
 
 static_vo Word32 L_sub (Word32 L_var1, Word32 L_var2)
 {
+#if defined(__ARM_FEATURE_DSP)
+	Word32 r;
+	__asm__("qsub %0, %1, %2" : "=r"(r) : "r"(L_var1), "r"(L_var2));
+	return r;
+#else
 	Word32 L_var_out;
 	L_var_out = L_var1 - L_var2;
 	if (((L_var1 ^ L_var2) & MIN_32) != 0)
@@ -619,6 +669,7 @@ static_vo Word32 L_sub (Word32 L_var1, Word32 L_var2)
 		}
 	}
 	return (L_var_out);
+#endif
 }
 
 
@@ -927,6 +978,12 @@ static_vo Word32 L_shr_r (Word32 L_var1, Word16 var2)
 
 static_vo Word16 norm_s (Word16 var1)
 {
+#if defined(__ARM_FEATURE_DSP)
+	if (var1 == 0) return 0;
+	if (var1 == -1) return 15;
+	unsigned int u = (unsigned int)((int)var1 ^ ((int)var1 >> 31));
+	return (Word16)(__builtin_clz(u) - 17);
+#else
 	Word16 var_out = 0;
 	if (var1 == 0)
 	{
@@ -951,6 +1008,7 @@ static_vo Word16 norm_s (Word16 var1)
 		}
 	}
 	return (var_out);
+#endif
 }
 
 /*___________________________________________________________________________
@@ -1070,6 +1128,12 @@ static_vo Word16 div_s (Word16 var1, Word16 var2)
 
 static_vo Word16 norm_l (Word32 L_var1)
 {
+#if defined(__ARM_FEATURE_DSP)
+	if (L_var1 == 0) return 0;
+	if (L_var1 == (Word32)0xffffffffL) return 31;
+	unsigned int u = (unsigned int)(L_var1 ^ (L_var1 >> 31));
+	return (Word16)(__builtin_clz(u) - 1);
+#else
 	Word16 var_out = 0;
 	if (L_var1 != 0)
 	{
@@ -1084,6 +1148,7 @@ static_vo Word16 norm_l (Word32 L_var1)
 		}
 	}
 	return (var_out);
+#endif
 }
 
 #endif //__BASIC_OP_H__

@@ -290,22 +290,29 @@ static void cfft160_scalar(const cf32_t *in, cf32_t *out, int inverse)
         dst[3].r = t11r - t12r; dst[3].i = t11i - t12i;
     }
 
-    /* Stage 2: 16 x Radix-2 (m = 5) */
+    /* Stage 2: 16 x Radix-2 (m = 5) — fully unrolled k = 0..4 */
     const cf32_t *tw10 = inverse ? s_tw10_inv : s_tw10_fwd;
+    const float w1r = tw10[1].r, w1i = tw10[1].i;
+    const float w2r = tw10[2].r, w2i = tw10[2].i;
+    const float w3r = tw10[3].r, w3i = tw10[3].i;
+    const float w4r = tw10[4].r, w4i = tw10[4].i;
     for (int g = 0; g < 16; g++) {
         cf32_t *p = out + g * 10;
         float ar = p[0].r, ai = p[0].i, br = p[5].r, bi = p[5].i;
         p[0].r = ar + br; p[0].i = ai + bi;
         p[5].r = ar - br; p[5].i = ai - bi;
-        for (int k = 1; k < 5; k++) {
-            float wr = tw10[k].r, wi = tw10[k].i;
-            float xr = p[k + 5].r, xi = p[k + 5].i;
-            float tr = xr * wr - xi * wi;
-            float ti = xr * wi + xi * wr;
-            float ur = p[k].r, ui = p[k].i;
-            p[k].r     = ur + tr; p[k].i     = ui + ti;
-            p[k + 5].r = ur - tr; p[k + 5].i = ui - ti;
-        }
+        { float xr = p[6].r, xi = p[6].i, ur = p[1].r, ui = p[1].i;
+          float tr = xr * w1r - xi * w1i, ti = xr * w1i + xi * w1r;
+          p[1].r = ur + tr; p[1].i = ui + ti; p[6].r = ur - tr; p[6].i = ui - ti; }
+        { float xr = p[7].r, xi = p[7].i, ur = p[2].r, ui = p[2].i;
+          float tr = xr * w2r - xi * w2i, ti = xr * w2i + xi * w2r;
+          p[2].r = ur + tr; p[2].i = ui + ti; p[7].r = ur - tr; p[7].i = ui - ti; }
+        { float xr = p[8].r, xi = p[8].i, ur = p[3].r, ui = p[3].i;
+          float tr = xr * w3r - xi * w3i, ti = xr * w3i + xi * w3r;
+          p[3].r = ur + tr; p[3].i = ui + ti; p[8].r = ur - tr; p[8].i = ui - ti; }
+        { float xr = p[9].r, xi = p[9].i, ur = p[4].r, ui = p[4].i;
+          float tr = xr * w4r - xi * w4i, ti = xr * w4i + xi * w4r;
+          p[4].r = ur + tr; p[4].i = ui + ti; p[9].r = ur - tr; p[9].i = ui - ti; }
     }
 
     /* Stage 3: 4 x Radix-4 (m = 10) — branch-free inner loops */
@@ -451,18 +458,23 @@ void spx_fft320_fast(const float *in, float *out)
     out[0]   = (tmp[0].r + tmp[0].i) * invN;
     out[319] = (tmp[0].r - tmp[0].i) * invN;
 
-    for (int k = 1; k < 80; k++) {
-        float ar = tmp[k].r,       ai = tmp[k].i;
-        float br = tmp[160 - k].r, bi = tmp[160 - k].i;
-        float f1r = (ar + br) * hinvN, f1i = (ai - bi) * hinvN;
-        float f2r = ar - br, f2i = ai + bi;
-        float wr = s_super_fwd[k].r, wi = s_super_fwd[k].i;
-        float twr = f2r * wr - f2i * wi;
-        float twi = f2r * wi + f2i * wr;
-        out[2 * k - 1]           = f1r + twr;
-        out[2 * k]               = f1i + twi;
-        out[2 * (160 - k) - 1]   = f1r - twr;
-        out[2 * (160 - k)]       = twi - f1i;
+    {
+        const cf32_t * restrict pa = tmp + 1;
+        const cf32_t * restrict pb = tmp + 159;
+        const cf32_t * restrict tw = s_super_fwd + 1;
+        float * restrict oa = out + 1;
+        float * restrict ob = out + 317;
+        for (int k = 79; k > 0; k--, pa++, pb--, tw++, oa += 2, ob -= 2) {
+            float ar = pa->r, ai = pa->i;
+            float br = pb->r, bi = pb->i;
+            float f1r = (ar + br) * hinvN, f1i = (ai - bi) * hinvN;
+            float f2r = ar - br, f2i = ai + bi;
+            float wr = tw->r, wi = tw->i;
+            float twr = f2r * wr - f2i * wi;
+            float twi = f2r * wi + f2i * wr;
+            oa[0] = f1r + twr; oa[1] = f1i + twi;
+            ob[0] = f1r - twr; ob[1] = twi - f1i;
+        }
     }
     /* k = 80 (self-conjugate bin, super_twiddles[80] = -1) */
     out[159] =  tmp[80].r * invN;
@@ -477,18 +489,23 @@ void spx_ifft320_fast(const float *in, float *out)
     tmp[0].r = in[0] + in[319];
     tmp[0].i = in[0] - in[319];
 
-    for (int k = 1; k < 80; k++) {
-        float ar = in[2 * k - 1],         ai = in[2 * k];
-        float br = in[2 * (160 - k) - 1], bi = -in[2 * (160 - k)];
-        float fekr = ar + br, feki = ai + bi;
-        float f2r  = ar - br, f2i  = ai - bi;
-        float wr = s_super_inv[k].r, wi = s_super_inv[k].i;
-        float fokr = f2r * wr - f2i * wi;
-        float foki = f2r * wi + f2i * wr;
-        tmp[k].r       = fekr + fokr;
-        tmp[k].i       = feki + foki;
-        tmp[160 - k].r = fekr - fokr;
-        tmp[160 - k].i = foki - feki;
+    {
+        const float * restrict ia = in + 1;
+        const float * restrict ib = in + 317;
+        const cf32_t * restrict tw = s_super_inv + 1;
+        cf32_t * restrict pa = tmp + 1;
+        cf32_t * restrict pb = tmp + 159;
+        for (int k = 79; k > 0; k--, ia += 2, ib -= 2, tw++, pa++, pb--) {
+            float ar = ia[0], ai = ia[1];
+            float br = ib[0], bi = -ib[1];
+            float fekr = ar + br, feki = ai + bi;
+            float f2r  = ar - br, f2i  = ai - bi;
+            float wr = tw->r, wi = tw->i;
+            float fokr = f2r * wr - f2i * wi;
+            float foki = f2r * wi + f2i * wr;
+            pa->r = fekr + fokr; pa->i = feki + foki;
+            pb->r = fekr - fokr; pb->i = foki - feki;
+        }
     }
     /* k = 80 */
     tmp[80].r =  2.0f * in[159];

@@ -970,21 +970,42 @@ EXPORT void speex_echo_cancellation(SpeexEchoState *st, const spx_int16_t *in, c
          src -= 2; dst -= 2;
       }
    }
+#elif defined(__ARM_FEATURE_DSP) && !defined(FIXED_POINT)
+   {
+      int total_w = M * N * K;
+      uint32_t *dst = (uint32_t *)&st->X[N * K + total_w];
+      const uint32_t *src = (const uint32_t *)&st->X[total_w];
+      int n8 = total_w >> 3;
+      uint32_t r0, r1, r2, r3;
+      while (n8--) {
+         __asm__ volatile (
+            "ldmdb %0!, {%2, %3, %4, %5}\n\t"
+            "stmdb %1!, {%2, %3, %4, %5}\n\t"
+            "ldmdb %0!, {%2, %3, %4, %5}\n\t"
+            "stmdb %1!, {%2, %3, %4, %5}\n\t"
+            : "+r"(src), "+r"(dst), "=&r"(r0), "=&r"(r1), "=&r"(r2), "=&r"(r3)
+            :
+            : "memory"
+         );
+      }
+      int rem = total_w & 7;
+      while (rem--) *--dst = *--src;
+   }
 #elif !defined(FIXED_POINT)
    {
-      int total_f = M * N * K;
-      float *dst = &st->X[N * K + total_f];
-      const float *src = &st->X[total_f];
-      int n4 = total_f >> 2;
-      while (n4--) {
-         src -= 4; dst -= 4;
-         float v0 = src[0], v1 = src[1], v2 = src[2], v3 = src[3];
+      int total_w = M * N * K;
+      uint32_t *dst = (uint32_t *)&st->X[N * K + total_w];
+      const uint32_t *src = (const uint32_t *)&st->X[total_w];
+      int n8 = total_w >> 3;
+      while (n8--) {
+         src -= 8; dst -= 8;
+         uint32_t v0 = src[0], v1 = src[1], v2 = src[2], v3 = src[3];
+         uint32_t v4 = src[4], v5 = src[5], v6 = src[6], v7 = src[7];
          dst[0] = v0; dst[1] = v1; dst[2] = v2; dst[3] = v3;
+         dst[4] = v4; dst[5] = v5; dst[6] = v6; dst[7] = v7;
       }
-      int rem = total_f & 3;
-      while (rem--) {
-         *--dst = *--src;
-      }
+      int rem = total_w & 7;
+      while (rem--) *--dst = *--src;
    }
 #else
    for (speak = 0; speak < K; speak++)
@@ -1056,11 +1077,26 @@ EXPORT void speex_echo_cancellation(SpeexEchoState *st, const spx_int16_t *in, c
                   ace_store_cf(&Wj[i], ace_cmac_f32(ace_load_cf(&Wj[i]), c, vpj));
                }
 #else
-               for (i = 1; i < N - 1; i += 2) {
-                  float xr = Xj[i], xi = Xj[i + 1];
-                  float er = Es[i], ei = Es[i + 1];
-                  Wj[i]     += pj * (xr * er + xi * ei);
-                  Wj[i + 1] += pj * (xr * ei - xi * er);
+               {
+                  const float * restrict x_p = Xj + 1;
+                  const float * restrict e_p = Es + 1;
+                  float * restrict w_p = Wj + 1;
+                  int n2 = (N - 2) >> 2;
+                  while (n2--) {
+                     float xr0 = x_p[0], xi0 = x_p[1], xr1 = x_p[2], xi1 = x_p[3];
+                     float er0 = e_p[0], ei0 = e_p[1], er1 = e_p[2], ei1 = e_p[3];
+                     w_p[0] += pj * (xr0 * er0 + xi0 * ei0);
+                     w_p[1] += pj * (xr0 * ei0 - xi0 * er0);
+                     w_p[2] += pj * (xr1 * er1 + xi1 * ei1);
+                     w_p[3] += pj * (xr1 * ei1 - xi1 * er1);
+                     x_p += 4; e_p += 4; w_p += 4;
+                  }
+                  if ((N - 2) & 2) {
+                     float xr0 = x_p[0], xi0 = x_p[1];
+                     float er0 = e_p[0], ei0 = e_p[1];
+                     w_p[0] += pj * (xr0 * er0 + xi0 * ei0);
+                     w_p[1] += pj * (xr0 * ei0 - xi0 * er0);
+                  }
                }
 #endif
             }
@@ -1183,8 +1219,45 @@ EXPORT void speex_echo_cancellation(SpeexEchoState *st, const spx_int16_t *in, c
       st->Davg1 = st->Davg2 = 0;
       st->Dvar1 = st->Dvar2 = FLOAT_ZERO;
       /* Copy background filter to foreground filter */
+#if defined(__ARM_FEATURE_DSP) && !defined(FIXED_POINT)
+      {
+         int total_w = N * M * C * K;
+         uint32_t *dst = (uint32_t *)st->foreground;
+         const uint32_t *src = (const uint32_t *)st->W;
+         int n8 = total_w >> 3;
+         uint32_t r0, r1, r2, r3;
+         while (n8--) {
+            __asm__ volatile (
+               "ldmia %0!, {%2, %3, %4, %5}\n\t"
+               "stmia %1!, {%2, %3, %4, %5}\n\t"
+               "ldmia %0!, {%2, %3, %4, %5}\n\t"
+               "stmia %1!, {%2, %3, %4, %5}\n\t"
+               : "+r"(src), "+r"(dst), "=&r"(r0), "=&r"(r1), "=&r"(r2), "=&r"(r3)
+               :
+               : "memory"
+            );
+         }
+         int rem = total_w & 7;
+         while (rem--) *dst++ = *src++;
+      }
+#elif !defined(FIXED_POINT)
+      {
+         int total_w = N * M * C * K;
+         uint32_t *dst = (uint32_t *)st->foreground;
+         const uint32_t *src = (const uint32_t *)st->W;
+         int n8 = total_w >> 3;
+         while (n8--) {
+            dst[0]=src[0]; dst[1]=src[1]; dst[2]=src[2]; dst[3]=src[3];
+            dst[4]=src[4]; dst[5]=src[5]; dst[6]=src[6]; dst[7]=src[7];
+            src += 8; dst += 8;
+         }
+         int rem = total_w & 7;
+         while (rem--) *dst++ = *src++;
+      }
+#else
       for (i=0;i<N*M*C*K;i++)
          st->foreground[i] = EXTRACT16(PSHR32(st->W[i],16));
+#endif
       /* Apply a smooth transition so as to not introduce blocking artifacts */
       for (chan = 0; chan < C; chan++)
          for (i=0;i<st->frame_size;i++)
