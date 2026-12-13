@@ -119,14 +119,34 @@
 
 ## 5. 本仓库（`amr_aec_estimate`）算力余量与落地路线图
 
-### 5.1 现有核心链路实测 MCPS 与补齐后算力预算
+### 5.1 双核 TCM 资源需求与实测 MCPS 评估（`391e709` 实测，假设数据位于 TCM 零等待）
 
-基于仓库当前分支 `exp/gemini-amrwb-aec`（HEAD `ea051d9`）在 `-O3` + `-icount shift=0` 下的实测周期结果：
+#### 双核资源占用（`-O3` 实测，纯语音子系统，不含 RTOS 与测试代码）
 
-| 平台 | 现有 12.65k+3A(128ms) 标称 | 现有 200 帧动态压测峰值（12.65k / 23.85k） | 新增 FWP 必做模块预估开销（HPF+多段EQ+DRC/Limiter+侧音+Mute+ASRC） | 补齐后总预算与主频占比 |
+| 模块 | Cortex-A7 Code / RO（`.text` + `.rodata`） | Cortex-A7 DTCM 数据（静态 + 运行时 RAM） | Cortex-M4 Code / RO（`.text` + `.rodata`） | Cortex-M4 DTCM 数据（静态 + 运行时 RAM） |
 | :--- | :---: | :---: | :---: | :---: |
-| **Cortex-A7 @ 800 MHz**（NEON） | **78.81 MCPS**（9.9%） | **88.53 / 95.43 MCPS**（11.1% / 11.9%） | `+4 ~ 6 MCPS`（NEON 向量化） | **~93–101 MCPS（11.6%–12.6%）**，距 300 MHz 可用上限余量极大 |
-| **Cortex-M4 @ 384 MHz**（CMSIS-DSP F32） | **129.38 MCPS**（33.7%） | **140.01 / 146.88 MCPS**（36.5% / 38.3%） | `+6 ~ 10 MCPS`（`arm_biquad_cascade_df2T_f32` + DRC） | **~146–157 MCPS（38.0%–40.9%）**，384 MHz 下仍保留近 60% 余量给系统/协议栈 |
+| **AMR-WB Enc (`vo-amrwbenc`)** | 90.1 KB + 25.3 KB | ~8.0 KB | 73.4 KB + 25.3 KB | ~8.0 KB |
+| **AMR-WB Dec (`opencore-amr`)** | 60.9 KB + 24.1 KB | ~10.0 KB | 43.1 KB + 24.1 KB | ~10.0 KB |
+| **SpeexDSP 3A + `alg_3a`（128 ms）** | 32.5 KB + 1.1 KB | **107.0 KB**（含 106.2 KB 堆） | 30.4 KB + 1.1 KB | **109.6 KB**（含 2.6 KB `.bss` + 106.2 KB 堆） |
+| **CMSIS-DSP（mini F32 表）** | —（手写 NEON） | — | 3.8 KB + 14.4 KB | 0 B |
+| **FWP DSP（HPF/Notch/EQ/DRC/Mute）** | **3.8 KB** + 0 B | **232 B**（零堆分配） | **3.7 KB** + 0 B | **232 B**（零堆分配） |
+| **I2S/DMA 帧缓冲 + 语音任务栈** | — | 6.0 KB + 16.0 KB（实测栈峰 11.5 KB） | — | 6.0 KB + 16.0 KB |
+| **语音子系统总计（128 ms 免提）** | **237.8 KB**（`.text` 187.3 / `.rodata` 50.5） | **~147.2 KB**（建议预留 **160–192 KB DTCM**） | **219.3 KB**（`.text` 154.4 / `.rodata` 64.9） | **~149.8 KB**（建议预留 **160–192 KB DTCM**） |
+
+> 注：若仅需 64 ms 尾长（手柄或小房间），3A 状态 RAM 由 `106.2 KB` 降至 `83.1 KB`，双核总 DTCM 需求均可减少 **23.1 KB**（约 124–127 KB）。
+
+#### 双核 MCPS 实测（`-O3` + `-icount shift=0`，全数据在 TCM 零等待）
+
+| 测试项 / 全双工链路 | Cortex-A7 @ 800 MHz（NEON, PMCCNTR） | A7 占比（@800 MHz） | Cortex-M4 @ 384 MHz（CMSIS-DSP F32, SysTick） | M4 占比（@384 MHz） |
+| :--- | :---: | :---: | :---: | :---: |
+| **AMR-WB 12.65k Enc**（50 帧） | avg **37.58** / max 37.66 MCPS | 4.7% | avg **58.05** / max 58.09 MCPS | 15.1% |
+| **AMR-WB 12.65k Dec**（50 帧） | avg **13.43** / max 13.51 MCPS | 1.7% | avg **12.77** / max 12.83 MCPS | 3.3% |
+| **3A 16k tail=64 ms**（50 帧） | avg **25.56** / max 25.80 MCPS | 3.2% | avg **50.49** / max 51.20 MCPS | 13.1% |
+| **3A 16k tail=128 ms**（50 帧） | avg **27.42** / max 28.21 MCPS | 3.4% | avg **60.37** / max 61.64 MCPS | 15.7% |
+| **FWP DSP（Tx+Rx+DRC+Notch）** | avg **2.31** / max 2.31 MCPS | **0.3%** | avg **2.17** / max 2.17 MCPS | **0.6%** |
+| **标称全双工合计（12.65k+3A-128m+FWP）** | **80.74 MCPS** | **10.1%** | **133.36 MCPS** | **34.7%** |
+| **200 帧动态压测：FD 12.65k+3A+FWP(128m)** | avg **81.40** / P99 **87.97** / max **92.73 MCPS** | 10.2% / 峰 11.6% | avg **135.55** / P99 **142.25** / max **142.36 MCPS** | 35.3% / 峰 37.1% |
+| **200 帧动态压测：FD 23.85k+3A+FWP(128m)** | avg **89.51** / P99 **96.07** / max **96.79 MCPS** | 11.2% / 峰 12.1% | avg **140.64** / P99 **147.19** / max **147.63 MCPS** | 36.6% / 峰 38.4% |
 
 ### 5.2 三阶段工程落地检查表
 
