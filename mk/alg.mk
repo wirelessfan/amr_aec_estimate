@@ -138,6 +138,7 @@ SPEEX_INC  += -I$(CMSIS_DSP_DIR)/Include
   SPEEX_SRCS += $(SPEEX_DIR)/libspeexdsp/fftwrap.c \
                 $(SPEEX_DIR)/libspeexdsp/kiss_fft.c \
                 $(SPEEX_DIR)/libspeexdsp/kiss_fftr.c \
+                $(SPEEX_DIR)/libspeexdsp/fft320_fast.c \
                 $(SPEEX_DIR)/alg_speexdsp.c
 
   SPEEX_OBJS := $(patsubst $(SPEEX_DIR)/%.c,$(ALG_BUILD)/speexdsp/%.o,$(SPEEX_SRCS)) \

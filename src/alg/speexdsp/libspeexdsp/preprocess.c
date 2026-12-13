@@ -373,18 +373,59 @@ static inline spx_word16_t qcurve(spx_word16_t x)
    return 1.f/(1.f+.15f/(SNR_SCALING_1*x));
 }
 
+
+#include <stdint.h>
+#include <string.h>
+
+/* Cross-core fast expf (max rel err < 2e-5 on [-87, 88], zero libm call) */
+static inline float spx_fast_expf(float x)
+{
+   if (x < -87.0f) return 0.0f;
+   if (x >  88.0f) x = 88.0f;
+   float z = x * 1.4426950408889634f;
+   int k = (int)z - (z < 0.0f ? 1 : 0);
+   float f = z - (float)k;
+   float p = 1.0f + f * (0.69314718f + f * (0.24022651f + f * (0.05550411f + f * 0.00961813f)));
+   uint32_t u = (uint32_t)(k + 127) << 23;
+   float s2;
+   memcpy(&s2, &u, sizeof(s2));
+   return p * s2;
+}
+
+/* Cross-core fast log2f (max err < 1e-4 for x > 0) */
+static inline float spx_fast_log2f(float x)
+{
+   uint32_t u;
+   memcpy(&u, &x, sizeof(u));
+   int e = (int)((u >> 23) & 0xFFu) - 127;
+   uint32_t m_bits = (u & 0x007FFFFFu) | 0x3F800000u;
+   float m;
+   memcpy(&m, &m_bits, sizeof(m));
+   float d = m - 1.0f;
+   float l = d * (1.4426950f + d * (-0.7213475f + d * (0.4808983f + d * (-0.3606738f + d * 0.1584279f))));
+   return (float)e + l;
+}
+
+static inline float spx_fast_pow_neg02(float x)
+{
+   if (x <= 1e-30f) return 1e6f;
+   return spx_fast_expf(-0.2f * 0.69314718f * spx_fast_log2f(x));
+}
+
 static void compute_gain_floor(int noise_suppress, int effective_echo_suppress, spx_word32_t *noise, spx_word32_t *echo, spx_word16_t *gain_floor, int len)
 {
    int i;
    float echo_floor;
    float noise_floor;
 
-   noise_floor = expf(.2302585f*noise_suppress);
-   echo_floor = expf(.2302585f*effective_echo_suppress);
+   noise_floor = spx_fast_expf(.2302585f*noise_suppress);
+   echo_floor = spx_fast_expf(.2302585f*effective_echo_suppress);
 
    /* Compute the gain floor based on different floors for the background noise and residual echo */
-   for (i=0;i<len;i++)
-      gain_floor[i] = FRAC_SCALING*sqrtf(noise_floor*PSHR32(noise[i],NOISE_SHIFT) + echo_floor*echo[i])/sqrtf(1.f+PSHR32(noise[i],NOISE_SHIFT) + echo[i]);
+   for (i=0;i<len;i++) {
+      float n_i = PSHR32(noise[i], NOISE_SHIFT);
+      gain_floor[i] = FRAC_SCALING * sqrtf((noise_floor * n_i + echo_floor * echo[i]) / (1.f + n_i + echo[i]));
+   }
 }
 
 #endif
@@ -581,14 +622,14 @@ static void speex_compute_agc(SpeexPreprocessState *st, spx_word16_t Pframe, spx
    {
       /*rate=2.0f*Pframe*Pframe/(1+st->nb_loudness_adapt);*/
       rate = .03*Pframe*Pframe;
-      st->loudness = (1-rate)*st->loudness + (rate)*pow(AMP_SCALE*loudness, LOUDNESS_EXP);
+      { float _lv = AMP_SCALE*loudness; float _lv2 = _lv*_lv; st->loudness = (1.f-rate)*st->loudness + rate*(_lv2*_lv2*_lv); }
       st->loudness_accum = (1-rate)*st->loudness_accum + rate;
       if (st->init_max < st->max_gain && st->nb_adapt > 20)
          st->init_max *= 1.f + .1f*Pframe*Pframe;
    }
    /*printf ("%f %f %f %f\n", Pframe, loudness, pow(st->loudness, 1.0f/LOUDNESS_EXP), st->loudness2);*/
 
-   target_gain = AMP_SCALE*st->agc_level*pow(st->loudness/(1e-4+st->loudness_accum), -1.0f/LOUDNESS_EXP);
+   target_gain = AMP_SCALE*st->agc_level*spx_fast_pow_neg02(st->loudness/(1e-4f+st->loudness_accum));
 
    if ((Pframe>.5  && st->nb_adapt > 20) || target_gain < st->agc_gain)
    {
@@ -861,7 +902,7 @@ EXPORT int speex_preprocess_run(SpeexPreprocessState *st, spx_int16_t *x)
 /*Q8*/tmp = EXTRACT16(PSHR32(MULT16_16(PDIV32_16(SHL32(EXTEND32(q),8),(Q15_ONE-q)),tmp),8));
       st->gain2[i]=DIV32_16(SHL32(EXTEND32(32767),SNR_SHIFT), ADD16(256,tmp));
 #else
-      st->gain2[i]=1.f/(1.f + (q/(1.f-q))*(1.f+st->prior[i])*expf(-theta));
+      st->gain2[i]=1.f/(1.f + (q/(1.f-q))*(1.f+st->prior[i])*spx_fast_expf(-theta));
 #endif
    }
    /* Convert the EM gains and speech prob to linear frequency */

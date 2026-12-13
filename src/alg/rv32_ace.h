@@ -57,7 +57,7 @@ static inline int32_t ace_kaddw(int32_t a, int32_t b) {
     return out;
 }
 
-typedef struct { int16_t lo, hi; } ace_s16x2_mem_t;
+typedef struct __attribute__((may_alias)) { int16_t lo, hi; } ace_s16x2_mem_t;
 
 /*
  * Direct 32-bit word load for packed {int16_t lo, int16_t hi}.
@@ -72,7 +72,7 @@ static inline uint32_t ace_load_s16x2(const int16_t *p) {
 }
 
 typedef double ace_cfloat_t; /* 64-bit FP register holding {float re (lo32), float im (hi32)} */
-typedef struct { float re, im; } ace_cf_mem_t;
+typedef struct __attribute__((may_alias)) { float re, im; } ace_cf_mem_t;
 
 static inline ace_cfloat_t ace_zero_cf(void) {
     /* IEEE-754 +0.0 (double) is 0x00000000_00000000 == {+0.0f, +0.0f}. */

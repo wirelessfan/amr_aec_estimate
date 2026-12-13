@@ -333,11 +333,18 @@ void spx_fft(void *table, spx_word16_t *in, spx_word16_t *out)
 
 #else
 
+extern void spx_fft320_fast(const float *in, float *out);
+extern void spx_ifft320_fast(const float *in, float *out);
+
 void spx_fft(void *table, spx_word16_t *in, spx_word16_t *out)
 {
    int i;
    float scale;
    struct kiss_config *t = (struct kiss_config *)table;
+   if (t->N == 320) {
+      spx_fft320_fast(in, out);
+      return;
+   }
    scale = 1./t->N;
    kiss_fftr2(t->forward, in, out);
    for (i=0;i<t->N;i++)
@@ -348,6 +355,12 @@ void spx_fft(void *table, spx_word16_t *in, spx_word16_t *out)
 void spx_ifft(void *table, spx_word16_t *in, spx_word16_t *out)
 {
    struct kiss_config *t = (struct kiss_config *)table;
+#ifndef FIXED_POINT
+   if (t->N == 320) {
+      spx_ifft320_fast(in, out);
+      return;
+   }
+#endif
    kiss_fftri2(t->backward, in, out);
 }
 

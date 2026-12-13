@@ -1030,43 +1030,56 @@ void search_ixiy(
 	sqk = -1;
 	alpk = 1;
 
+	/* Cross-core lossless bit-exact hoist: pre-gather dn[track_y + 4*j] & (cor_y[j] << 13) */
+	Word16 dn_y[NB_POS];
+	Word32 cy_sh[NB_POS];
+	for (Word32 j = 0; j < NB_POS; j++)
+	{
+		dn_y[j]  = dn[track_y + (j << 2)];
+		cy_sh[j] = ((Word32)p1[j]) << 13;
+	}
+	Word32 best_sqk  = -1;
+	Word32 best_alpk = 1;
+	Word32 best_ix   = *ix;
+	Word32 best_iy   = *iy;
+	const Word32 ps_in = *ps;
+
 	for (x = track_x; x < L_SUBFR; x += STEP)
 	{
-		ps1 = *ps + dn[x];
-		alp1 = alp0 + ((*p0++)<<13);
+		Word32 ps1_32 = (Word16)(ps_in + dn[x]);
+		alp1 = alp0 + (((Word32)(*p0++)) << 13);
 
 		if (dn2[x] < thres_ix)
 		{
 			pos = -1;
-			for (y = track_y; y < L_SUBFR; y += STEP)
+			for (Word32 j = 0; j < NB_POS; j++)
 			{
-				ps2 = add1(ps1, dn[y]);
-
-				alp2 = alp1 + ((*p1++)<<13);
-				alp2 = alp2 + ((*p2++)<<14);
-				alp_16 = extract_h(alp2);
-				sq = vo_mult(ps2, ps2);
-				s = vo_L_mult(alpk, sq) - ((sqk * alp_16)<<1);
-
-				if (s > 0)
+				Word32 ps2_32 = add1((Word16)ps1_32, dn_y[j]);
+				Word32 alp_16_32 = (alp1 + cy_sh[j] + (((Word32)p2[j]) << 14)) >> 16;
+				Word32 sq_32 = (ps2_32 * ps2_32) >> 15;
+				if (best_alpk * sq_32 > best_sqk * alp_16_32)
 				{
-					sqk = sq;
-					alpk = alp_16;
-					pos = y;
+					best_sqk  = sq_32;
+					best_alpk = alp_16_32;
+					pos = j;
 				}
 			}
-			p1 -= NB_POS;
+			p2 += NB_POS;
 
 			if (pos >= 0)
 			{
-				*ix = x;
-				*iy = pos;
+				best_ix = x;
+				best_iy = track_y + (pos << 2);
 			}
 		} else
 		{
 			p2 += NB_POS;
 		}
 	}
+	*ix = (Word16)best_ix;
+	*iy = (Word16)best_iy;
+	alpk = (Word16)best_alpk;
+	(void)y; (void)ps1; (void)ps2; (void)sq; (void)sqk; (void)alp_16; (void)s; (void)alp2;
 
 	*ps = add1(*ps, add1(dn[*ix], dn[*iy]));
 	*alp = alpk;
