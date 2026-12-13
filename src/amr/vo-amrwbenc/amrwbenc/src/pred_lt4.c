@@ -75,7 +75,7 @@ void Pred_lt4(
 	extern void pred_lt4_fir32_neon(Word16 *dst, const Word16 *x, const Word16 *coeff32, Word32 L_subfr);
 	pred_lt4_fir32_neon(exc, x, ptr2, L_subfr);
 	return;
-#elif defined(AMR_RV32_ACE)
+#elif defined(AMR_CM4_DSP) || defined(AMR_RV32_ACE)
 	extern void pred_lt4_fir32_cm4(Word16 *dst, const Word16 *x, const Word16 *coeff32, Word32 L_subfr);
 	pred_lt4_fir32_cm4(exc, x, ptr2, L_subfr);
 	return;

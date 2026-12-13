@@ -358,13 +358,13 @@ static inline spx_word32_t hypergeom_gain(spx_word32_t xx)
       1.94811f, 2.07038f, 2.18638f, 2.29688f, 2.40255f, 2.50391f, 2.60144f,
       2.69551f, 2.78647f, 2.87458f, 2.96015f, 3.04333f, 3.12431f, 3.20326f};
       x = EXPIN_SCALING_1*xx;
-      integer = floorf(2.f*x);
-      ind = (int)integer;
-      if (ind<0)
+      if (x < 0.0f)
          return FRAC_SCALING;
-      if (ind>19)
+      integer = 2.0f * x;
+      ind = (int)integer;
+      if (ind > 19)
          return FRAC_SCALING*(1.f+.1296f/x);
-      frac = 2*x-integer;
+      frac = integer - (float)ind;
       return FRAC_SCALING*((1.f-frac)*table[ind] + frac*table[ind+1])/sqrtf(x+.0001f);
 }
 

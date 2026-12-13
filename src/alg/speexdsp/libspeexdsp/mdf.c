@@ -426,15 +426,35 @@ static inline void spectral_mul_accum(const spx_word16_t *X, const spx_word32_t 
    }
    acc[0] = dc;
    acc[N - 1] = nyq;
-   for (i = 1; i < N - 1; i += 2) {
+   for (i = 1; i + 2 < N - 1; i += 4) {
+      float ar0 = 0.0f, ai0 = 0.0f;
+      float ar1 = 0.0f, ai1 = 0.0f;
+      const float *xi = X + i;
+      const float *yi = Y + i;
+      for (j = 0; j < M; j++) {
+         float xr0 = xi[0], xi0 = xi[1], xr1 = xi[2], xi1 = xi[3];
+         float yr0 = yi[0], yi0 = yi[1], yr1 = yi[2], yi1 = yi[3];
+         ar0 += xr0 * yr0; ar0 -= xi0 * yi0;
+         ai0 += xi0 * yr0; ai0 += xr0 * yi0;
+         ar1 += xr1 * yr1; ar1 -= xi1 * yi1;
+         ai1 += xi1 * yr1; ai1 += xr1 * yi1;
+         xi += N;
+         yi += N;
+      }
+      acc[i]     = ar0;
+      acc[i + 1] = ai0;
+      acc[i + 2] = ar1;
+      acc[i + 3] = ai1;
+   }
+   for (; i < N - 1; i += 2) {
       float ar = 0.0f, ai = 0.0f;
       const float *xi = X + i;
       const float *yi = Y + i;
       for (j = 0; j < M; j++) {
          float xr = xi[0], xi_im = xi[1];
          float yr = yi[0], yi_im = yi[1];
-         ar += xr * yr - xi_im * yi_im;
-         ai += xi_im * yr + xr * yi_im;
+         ar += xr * yr; ar -= xi_im * yi_im;
+         ai += xi_im * yr; ai += xr * yi_im;
          xi += N;
          yi += N;
       }
@@ -494,6 +514,13 @@ static inline void mdf_adjust_prop(const spx_word32_t *W, int N, int M, int P, s
          }
       }
       tmp += ace_cf_re(acc);
+#elif defined(USE_CMSIS_DSP) && !defined(FIXED_POINT)
+      for (p = 0; p < P; p++) {
+         float dot = 0.0f;
+         const float *wp = &W[p * N * M + i * N];
+         arm_dot_prod_f32(wp, wp, (uint32_t)N, &dot);
+         tmp += dot;
+      }
 #else
       for (p=0;p<P;p++)
          for (j=0;j<N;j++)
@@ -941,6 +968,22 @@ EXPORT void speex_echo_cancellation(SpeexEchoState *st, const spx_int16_t *in, c
       while (pairs--) {
          ace_store_cf(dst, ace_load_cf(src));
          src -= 2; dst -= 2;
+      }
+   }
+#elif !defined(FIXED_POINT)
+   {
+      int total_f = M * N * K;
+      float *dst = &st->X[N * K + total_f];
+      const float *src = &st->X[total_f];
+      int n4 = total_f >> 2;
+      while (n4--) {
+         src -= 4; dst -= 4;
+         float v0 = src[0], v1 = src[1], v2 = src[2], v3 = src[3];
+         dst[0] = v0; dst[1] = v1; dst[2] = v2; dst[3] = v3;
+      }
+      int rem = total_f & 3;
+      while (rem--) {
+         *--dst = *--src;
       }
    }
 #else

@@ -308,70 +308,124 @@ static void cfft160_scalar(const cf32_t *in, cf32_t *out, int inverse)
         }
     }
 
-    /* Stage 3: 4 x Radix-4 (m = 10) */
+    /* Stage 3: 4 x Radix-4 (m = 10) — branch-free inner loops */
     const cf32_t *tw40 = inverse ? s_tw40_inv : s_tw40_fwd;
     for (int g = 0; g < 4; g++) {
         cf32_t *p = out + g * 40;
-        for (int k = 0; k < 10; k++) {
-            float x0r = p[k].r, x0i = p[k].i;
-            float s0r, s0i, s1r, s1i, s2r, s2i;
-            if (k == 0) {
-                s0r = p[10].r; s0i = p[10].i;
-                s1r = p[20].r; s1i = p[20].i;
-                s2r = p[30].r; s2i = p[30].i;
-            } else {
-                const cf32_t *tw = tw40 + k * 3;
-                float a1r = p[k + 10].r, a1i = p[k + 10].i;
-                float a2r = p[k + 20].r, a2i = p[k + 20].i;
-                float a3r = p[k + 30].r, a3i = p[k + 30].i;
-                s0r = a1r * tw[0].r - a1i * tw[0].i; s0i = a1r * tw[0].i + a1i * tw[0].r;
-                s1r = a2r * tw[1].r - a2i * tw[1].i; s1i = a2r * tw[1].i + a2i * tw[1].r;
-                s2r = a3r * tw[2].r - a3i * tw[2].i; s2i = a3r * tw[2].i + a3i * tw[2].r;
-            }
+        {
+            float x0r = p[0].r,  x0i = p[0].i;
+            float s0r = p[10].r, s0i = p[10].i;
+            float s1r = p[20].r, s1i = p[20].i;
+            float s2r = p[30].r, s2i = p[30].i;
             float s5r = x0r - s1r, s5i = x0i - s1i;
             float a0r = x0r + s1r, a0i = x0i + s1i;
             float s3r = s0r + s2r, s3i = s0i + s2i;
             float s4r = s0r - s2r, s4i = s0i - s2i;
-            p[k].r      = a0r + s3r; p[k].i      = a0i + s3i;
-            p[k + 20].r = a0r - s3r; p[k + 20].i = a0i - s3i;
+            p[0].r  = a0r + s3r; p[0].i  = a0i + s3i;
+            p[20].r = a0r - s3r; p[20].i = a0i - s3i;
             if (inverse) {
+                p[10].r = s5r - s4i; p[10].i = s5i + s4r;
+                p[30].r = s5r + s4i; p[30].i = s5i - s4r;
+            } else {
+                p[10].r = s5r + s4i; p[10].i = s5i - s4r;
+                p[30].r = s5r - s4i; p[30].i = s5i + s4r;
+            }
+        }
+        const cf32_t *tw = tw40 + 3;
+        if (inverse) {
+            for (int k = 1; k < 10; k++, tw += 3) {
+                float x0r = p[k].r,      x0i = p[k].i;
+                float a1r = p[k + 10].r, a1i = p[k + 10].i;
+                float a2r = p[k + 20].r, a2i = p[k + 20].i;
+                float a3r = p[k + 30].r, a3i = p[k + 30].i;
+                float s0r = a1r * tw[0].r - a1i * tw[0].i, s0i = a1r * tw[0].i + a1i * tw[0].r;
+                float s1r = a2r * tw[1].r - a2i * tw[1].i, s1i = a2r * tw[1].i + a2i * tw[1].r;
+                float s2r = a3r * tw[2].r - a3i * tw[2].i, s2i = a3r * tw[2].i + a3i * tw[2].r;
+                float s5r = x0r - s1r, s5i = x0i - s1i;
+                float a0r = x0r + s1r, a0i = x0i + s1i;
+                float s3r = s0r + s2r, s3i = s0i + s2i;
+                float s4r = s0r - s2r, s4i = s0i - s2i;
+                p[k].r      = a0r + s3r; p[k].i      = a0i + s3i;
+                p[k + 20].r = a0r - s3r; p[k + 20].i = a0i - s3i;
                 p[k + 10].r = s5r - s4i; p[k + 10].i = s5i + s4r;
                 p[k + 30].r = s5r + s4i; p[k + 30].i = s5i - s4r;
-            } else {
+            }
+        } else {
+            for (int k = 1; k < 10; k++, tw += 3) {
+                float x0r = p[k].r,      x0i = p[k].i;
+                float a1r = p[k + 10].r, a1i = p[k + 10].i;
+                float a2r = p[k + 20].r, a2i = p[k + 20].i;
+                float a3r = p[k + 30].r, a3i = p[k + 30].i;
+                float s0r = a1r * tw[0].r - a1i * tw[0].i, s0i = a1r * tw[0].i + a1i * tw[0].r;
+                float s1r = a2r * tw[1].r - a2i * tw[1].i, s1i = a2r * tw[1].i + a2i * tw[1].r;
+                float s2r = a3r * tw[2].r - a3i * tw[2].i, s2i = a3r * tw[2].i + a3i * tw[2].r;
+                float s5r = x0r - s1r, s5i = x0i - s1i;
+                float a0r = x0r + s1r, a0i = x0i + s1i;
+                float s3r = s0r + s2r, s3i = s0i + s2i;
+                float s4r = s0r - s2r, s4i = s0i - s2i;
+                p[k].r      = a0r + s3r; p[k].i      = a0i + s3i;
+                p[k + 20].r = a0r - s3r; p[k + 20].i = a0i - s3i;
                 p[k + 10].r = s5r + s4i; p[k + 10].i = s5i - s4r;
                 p[k + 30].r = s5r - s4i; p[k + 30].i = s5i + s4r;
             }
         }
     }
 
-    /* Stage 4: 1 x Radix-4 (m = 40) */
+    /* Stage 4: 1 x Radix-4 (m = 40) — branch-free inner loops */
     const cf32_t *tw160 = inverse ? s_tw160_inv : s_tw160_fwd;
-    for (int k = 0; k < 40; k++) {
-        float x0r = out[k].r, x0i = out[k].i;
-        float s0r, s0i, s1r, s1i, s2r, s2i;
-        if (k == 0) {
-            s0r = out[40].r;  s0i = out[40].i;
-            s1r = out[80].r;  s1i = out[80].i;
-            s2r = out[120].r; s2i = out[120].i;
-        } else {
-            const cf32_t *tw = tw160 + k * 3;
-            float a1r = out[k + 40].r,  a1i = out[k + 40].i;
-            float a2r = out[k + 80].r,  a2i = out[k + 80].i;
-            float a3r = out[k + 120].r, a3i = out[k + 120].i;
-            s0r = a1r * tw[0].r - a1i * tw[0].i; s0i = a1r * tw[0].i + a1i * tw[0].r;
-            s1r = a2r * tw[1].r - a2i * tw[1].i; s1i = a2r * tw[1].i + a2i * tw[1].r;
-            s2r = a3r * tw[2].r - a3i * tw[2].i; s2i = a3r * tw[2].i + a3i * tw[2].r;
-        }
+    {
+        float x0r = out[0].r,   x0i = out[0].i;
+        float s0r = out[40].r,  s0i = out[40].i;
+        float s1r = out[80].r,  s1i = out[80].i;
+        float s2r = out[120].r, s2i = out[120].i;
         float s5r = x0r - s1r, s5i = x0i - s1i;
         float a0r = x0r + s1r, a0i = x0i + s1i;
         float s3r = s0r + s2r, s3i = s0i + s2i;
         float s4r = s0r - s2r, s4i = s0i - s2i;
-        out[k].r       = a0r + s3r; out[k].i       = a0i + s3i;
-        out[k + 80].r  = a0r - s3r; out[k + 80].i  = a0i - s3i;
+        out[0].r  = a0r + s3r; out[0].i  = a0i + s3i;
+        out[80].r = a0r - s3r; out[80].i = a0i - s3i;
         if (inverse) {
+            out[40].r  = s5r - s4i; out[40].i  = s5i + s4r;
+            out[120].r = s5r + s4i; out[120].i = s5i - s4r;
+        } else {
+            out[40].r  = s5r + s4i; out[40].i  = s5i - s4r;
+            out[120].r = s5r - s4i; out[120].i = s5i + s4r;
+        }
+    }
+    const cf32_t *tw = tw160 + 3;
+    if (inverse) {
+        for (int k = 1; k < 40; k++, tw += 3) {
+            float x0r = out[k].r,       x0i = out[k].i;
+            float a1r = out[k + 40].r,  a1i = out[k + 40].i;
+            float a2r = out[k + 80].r,  a2i = out[k + 80].i;
+            float a3r = out[k + 120].r, a3i = out[k + 120].i;
+            float s0r = a1r * tw[0].r - a1i * tw[0].i, s0i = a1r * tw[0].i + a1i * tw[0].r;
+            float s1r = a2r * tw[1].r - a2i * tw[1].i, s1i = a2r * tw[1].i + a2i * tw[1].r;
+            float s2r = a3r * tw[2].r - a3i * tw[2].i, s2i = a3r * tw[2].i + a3i * tw[2].r;
+            float s5r = x0r - s1r, s5i = x0i - s1i;
+            float a0r = x0r + s1r, a0i = x0i + s1i;
+            float s3r = s0r + s2r, s3i = s0i + s2i;
+            float s4r = s0r - s2r, s4i = s0i - s2i;
+            out[k].r       = a0r + s3r; out[k].i       = a0i + s3i;
+            out[k + 80].r  = a0r - s3r; out[k + 80].i  = a0i - s3i;
             out[k + 40].r  = s5r - s4i; out[k + 40].i  = s5i + s4r;
             out[k + 120].r = s5r + s4i; out[k + 120].i = s5i - s4r;
-        } else {
+        }
+    } else {
+        for (int k = 1; k < 40; k++, tw += 3) {
+            float x0r = out[k].r,       x0i = out[k].i;
+            float a1r = out[k + 40].r,  a1i = out[k + 40].i;
+            float a2r = out[k + 80].r,  a2i = out[k + 80].i;
+            float a3r = out[k + 120].r, a3i = out[k + 120].i;
+            float s0r = a1r * tw[0].r - a1i * tw[0].i, s0i = a1r * tw[0].i + a1i * tw[0].r;
+            float s1r = a2r * tw[1].r - a2i * tw[1].i, s1i = a2r * tw[1].i + a2i * tw[1].r;
+            float s2r = a3r * tw[2].r - a3i * tw[2].i, s2i = a3r * tw[2].i + a3i * tw[2].r;
+            float s5r = x0r - s1r, s5i = x0i - s1i;
+            float a0r = x0r + s1r, a0i = x0i + s1i;
+            float s3r = s0r + s2r, s3i = s0i + s2i;
+            float s4r = s0r - s2r, s4i = s0i - s2i;
+            out[k].r       = a0r + s3r; out[k].i       = a0i + s3i;
+            out[k + 80].r  = a0r - s3r; out[k + 80].i  = a0i - s3i;
             out[k + 40].r  = s5r + s4i; out[k + 40].i  = s5i - s4r;
             out[k + 120].r = s5r - s4i; out[k + 120].i = s5i + s4r;
         }

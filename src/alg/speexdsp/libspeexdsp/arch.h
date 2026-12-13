@@ -202,8 +202,12 @@ typedef float spx_word32_t;
 #define DIV32(a,b)     (((spx_word32_t)(a))/(spx_word32_t)(b))
 #define PDIV32(a,b)     (((spx_word32_t)(a))/(spx_word32_t)(b))
 
-#define WORD2INT(x) ((x) < -32767.5f ? -32768 : \
-                    ((x) > 32766.5f ? 32767 : (spx_int16_t)floor(.5 + (x))))
+static inline spx_int16_t spx_word2int_f32(float x) {
+   if (x < -32767.5f) return -32768;
+   if (x >  32766.5f) return  32767;
+   return (spx_int16_t)((x >= 0.0f) ? (int)(x + 0.5f) : (int)(x - 0.5f));
+}
+#define WORD2INT(x) spx_word2int_f32((float)(x))
 #endif
 
 

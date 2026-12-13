@@ -108,7 +108,7 @@ void Syn_filt_32(
 		Word16 sig_hi[], Word16 sig_lo[], Word16 lg);
 	Syn_filt_32_neon(a, m, exc, Qnew, sig_hi, sig_lo, lg);
 	return;
-#elif defined(AMR_RV32_ACE)
+#elif defined(AMR_CM4_DSP) || defined(AMR_RV32_ACE)
 	extern void Syn_filt_32_cm4(Word16 a[], Word16 m, Word16 exc[], Word16 Qnew,
 		Word16 sig_hi[], Word16 sig_lo[], Word16 lg);
 	Syn_filt_32_cm4(a, m, exc, Qnew, sig_hi, sig_lo, lg);

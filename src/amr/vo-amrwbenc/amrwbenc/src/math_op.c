@@ -206,7 +206,7 @@ Word32 Dot_product12(                      /* (o) Q31: normalized result (1 < va
 	extern Word32 amrwb_dot_s16_neon(const Word16 *a, const Word16 *b, Word32 len);
 	(void)i;
 	L_sum = amrwb_dot_s16_neon(x, y, lg);
-#elif defined(AMR_RV32_ACE)
+#elif defined(AMR_CM4_DSP) || defined(AMR_RV32_ACE)
 	extern Word32 amrwb_dot_s16_cm4(const Word16 *a, const Word16 *b, int len);
 	(void)i;
 	L_sum = amrwb_dot_s16_cm4(x, y, lg);
