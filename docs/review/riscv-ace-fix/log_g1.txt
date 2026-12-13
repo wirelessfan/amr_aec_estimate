@@ -1,0 +1,96 @@
+  CC      /home/tingtingguo/work/amr2/src/console.c
+  CC      /home/tingtingguo/work/amr2/src/main.c
+  CC      /home/tingtingguo/work/amr2/src/semihost.c
+  CC      /home/tingtingguo/work/amr2/src/syscalls.c
+  CC      /home/tingtingguo/work/amr2/src/alg/alg_3a.c
+  CC      /home/tingtingguo/work/amr2/src/alg/fwp_dsp.c
+  CC      /home/tingtingguo/work/amr2/src/test/test_alg.c
+  CC      /home/tingtingguo/work/amr2/src/test/test_amr.c
+  CC      /home/tingtingguo/work/amr2/src/test/test_voice_rtos.c
+  CC      /home/tingtingguo/work/amr2/src/utils/cycle_bench.c
+  LD-R    /home/tingtingguo/work/amr2/build/release/amr/libamrnb.o
+  LD-R    /home/tingtingguo/work/amr2/build/release/amr/libamrwb_dec.o
+  LD-R    /home/tingtingguo/work/amr2/build/release/amr/libamrwb_enc.o
+  CC(3a)  /home/tingtingguo/work/amr2/src/alg/speexdsp/libspeexdsp/mdf.c
+  CC(3a)  /home/tingtingguo/work/amr2/src/alg/speexdsp/libspeexdsp/preprocess.c
+  CC(3a)  /home/tingtingguo/work/amr2/src/alg/speexdsp/libspeexdsp/filterbank.c
+  CC(3a)  /home/tingtingguo/work/amr2/src/alg/speexdsp/libspeexdsp/fftwrap.c
+  CC(3a)  /home/tingtingguo/work/amr2/src/alg/speexdsp/libspeexdsp/kiss_fft.c
+  CC(3a)  /home/tingtingguo/work/amr2/src/alg/speexdsp/libspeexdsp/kiss_fftr.c
+  CC(3a)  /home/tingtingguo/work/amr2/src/alg/speexdsp/alg_speexdsp.c
+  LD(3a)  /home/tingtingguo/work/amr2/build/release/alg/libalg_speexdsp.o
+  LD      /home/tingtingguo/work/amr2/build/release/amr_aec.elf
+Memory region         Used Size  Region Size  %age Used
+             RAM:      475600 B        64 MB      0.71%
+   text	   data	    bss	    dec	    hex	filename
+ 418944	     28	  56620	 475592	  741c8	/home/tingtingguo/work/amr2/build/release/amr_aec.elf
+  GEN     /home/tingtingguo/work/amr2/build/release/selftest.txt
+
+[amr_aec] hello from main: qemu-system-riscv32 -M virt -cpu rv32 (AndesCore D25F-class RV32IMAFDC)
+[amr_aec] cpu     : MISA=0x401411ad (RV32IMAFDC, 32 GPRs, HW F+D FPU)
+[amr_aec] build   : gcc 10.2.0, thumb=0 neon=0 fma=0
+[amr_aec] printf  : int=-1234 hex=0x40000000 str=ok float=1.500000 (expect 1.500000)
+[amr_aec] dot     : scalar=408.000 expect=408.000
+[amr_aec] heap    : malloc(4096) -> ok
+[amr_aec] clock   : semihost SYS_CLOCK = 0 ms
+[amr_aec] file    : read build/release/selftest.txt via semihosting -> ok
+[amr   ] enabled: NB=1 WB=1
+[amr_nb] 4.75k  dtx=0 : 20 frames, bytes/frame=13, rms_in=2348.9 rms_out=2231.3 (ratio=0.95) -> ok
+[amr_nb] 7.40k  dtx=0 : 20 frames, bytes/frame=20, rms_in=2348.9 rms_out=2231.0 (ratio=0.95) -> ok
+[amr_nb] 12.2k  dtx=0 : 20 frames, bytes/frame=32, rms_in=2348.9 rms_out=2309.8 (ratio=0.98) -> ok
+[amr_nb] 12.2k  dtx=1 : 20 frames, bytes/frame=32, rms_in=2348.9 rms_out=2309.8 (ratio=0.98) -> ok
+[amr_wb] 6.60k  dtx=0 : 20 frames, bytes/frame=18, rms_in=2385.8 rms_out=1973.8 (ratio=0.83) -> ok
+[amr_wb] 12.65k dtx=0 : 20 frames, bytes/frame=33, rms_in=2385.8 rms_out=2197.6 (ratio=0.92) -> ok
+[amr_wb] 23.85k dtx=0 : 20 frames, bytes/frame=61, rms_in=2385.8 rms_out=2256.1 (ratio=0.95) -> ok
+[amr_wb] 23.85k dtx=1 : 20 frames, bytes/frame=61, rms_in=2385.8 rms_out=2256.1 (ratio=0.95) -> ok
+[ts26174-dec] T00_660    :  90 frames (28800 samples), mismatches=0 (first_frame=-1), max_diff=0 -> BIT-EXACT ok
+[ts26174-dec] T00_1265   :  90 frames (28800 samples), mismatches=0 (first_frame=-1), max_diff=0 -> BIT-EXACT ok
+[ts26174-dec] T00_2385   :  90 frames (28800 samples), mismatches=0 (first_frame=-1), max_diff=0 -> BIT-EXACT ok
+[ts26174-dec] T23_1265   :   2 frames (  640 samples), mismatches=0 (first_frame=-1), max_diff=0 -> BIT-EXACT ok
+[ts26174-enc] T00_660    :  90 frames (28800 samples), mismatches=1504 (first_frame=84), max_diff=2196 -> KNOWN UPSTREAM DIFF (vo-amrwbenc)
+[ts26174-enc] T00_1265   :  90 frames (28800 samples), mismatches=0 (first_frame=-1), max_diff=0 -> BIT-EXACT ok
+[ts26174-enc] T00_2385   :  90 frames (28800 samples), mismatches=0 (first_frame=-1), max_diff=0 -> BIT-EXACT ok
+[ts26174-enc] T23_1265   :   2 frames (  640 samples), mismatches=0 (first_frame=-1), max_diff=0 -> BIT-EXACT ok
+[ts26174-ace] kmada_sat_events=0 (CSR 0x7C1; 0 => 2-tap kmada == 1-tap L_mac proven) -> ZERO-SAT ok
+[alg_3a ] linked backends: aec=speexdsp(float) ns=speexdsp(float) agc=speexdsp(float)
+[rv32_ace] kmada=12 kaddw=0x7fffffff cmac=(-8.0,40.0) cmacc=(39.0,2.0) magsq=26.0 extra_cyc=2 sat_probe=1 -> ok
+[alg_aec] 16000Hz tail= 64ms short    backend=speexdsp(float)    heap= 54704 B  ERLE= 32.0 dB -> ok
+[alg_aec] 16000Hz tail= 64ms late80ms backend=speexdsp(float)    heap= 54704 B  ERLE=  8.1 dB -> ok
+[alg_aec] 16000Hz tail=128ms late80ms backend=speexdsp(float)    heap= 77776 B  ERLE= 21.0 dB -> ok
+[alg_aec]  8000Hz tail= 64ms short    backend=speexdsp(float)    heap= 27984 B  ERLE= 28.2 dB -> ok
+[alg_dt ] 16000Hz backend=speexdsp(float)    ST_ERLE= 18.4 dB  DT_near_ratio=0.99  DT_corr=0.96 -> ok
+[alg_drf] 16000Hz backend=speexdsp(float)    pre_jump= 18.3 dB  post_+4ms= 22.8 dB -> ok
+[alg_nl ] 16000Hz backend=speexdsp(float)    soft_clip_ERLE= 12.0 dB -> ok
+[alg_ns ] 16000Hz backend=speexdsp(float)    heap= 28784 B  atten=10.1 dB (ratio=0.314) -> ok
+[alg_ns ]  8000Hz backend=speexdsp(float)    heap= 15664 B  atten= 9.7 dB (ratio=0.329) -> ok
+[alg_agc] 16000Hz backend=speexdsp(float)    heap= 28784 B  gain=1.70x -> ok
+[alg_agc]  8000Hz backend=speexdsp(float)    heap= 15664 B  gain=1.72x -> ok
+[alg_3a ] 16000Hz tail= 64ms full pipeline: wrapper_static=712 B, backend_heap=83504 B -> ok
+[alg_3a ] 16000Hz tail=128ms full pipeline: wrapper_static=712 B, backend_heap=106576 B -> ok
+[3gpp_tc] TS26.131 TCLw(128ms RIR+RES): TCLw= 55.8 dB  ERLE= 47.9 dB  conv20dB= 500 ms -> ok
+[3gpp_dt] P.502 DT(AEC+RES): ST_TCLw= 47.8 dB  A_HS_dt= 0.67 dB (Type1)  DT_corr=0.96  alg_delay=10ms -> ok
+[3gpp_ns] TS103106 NonStat NS: atten= 6.7 dB  sp_corr=0.96  far_pumping= 2.4 dB -> ok
+[3gpp_tv] RIR Flip(occlusion): pre= 42.5 dB  post= 53.2 dB  reconv20dB= 320 ms  peak=9768 -> ok
+[3gpp_nl] High-SPL THD~12%+RIR(AEC+RES): TCLw= 50.0 dB  ERLE= 41.5 dB -> ok
+[3gpp_fr] TS26.131 WB FreqResp(100..6.8kHz vs 1kHz): [-0.22, +0.09] dB (100Hz=+0.0 6.8kHz=-0.1) -> ok
+[3gpp_id] TS26.131 Idle Noise(full 3A): level=-82.1 dBFS (target<=-67 dBFS)  max_step= 1.1 dB -> ok
+[fwp_dsp] 50Hz_rej=18.5 dB  217Hz_notch=72.5 dB  hook_mute=0  drc_peak=27853  postDRC_TCLw=43.6 dB (ctx=232B) -> ok
+[t206_dn] DT-in-Noise(BG~-36dBFS): ST_TCLw=39.5 dB  DT_att=+0.18 dB  DT_corr=0.96 -> ok
+[t207_dx] AMR-WB DTX+3A+FWP: active=47  sid/nodata=53  CNG_floor=-82.6 dBFS -> ok
+[bench  ] source=CSR->mcycle+ACE(0x7C0), frames=50 x 20ms (1.0s 16kHz), target=400 MHz, 3A=(speexdsp(float)/speexdsp(float)/speexdsp(float))
+[bench  ] AMR-WB 12.65k Enc      avg=  1338414 cyc/20ms ( 66.92 MCPS,  16.7% @400MHz)  max=  1341004 cyc ( 67.05 MCPS)
+[bench  ] AMR-WB 12.65k Dec      avg=   334864 cyc/20ms ( 16.74 MCPS,   4.2% @400MHz)  max=   336912 cyc ( 16.85 MCPS)
+[bench  ] 3A 16k tail=64ms       avg=   939471 cyc/20ms ( 46.97 MCPS,  11.7% @400MHz)  max=   946288 cyc ( 47.31 MCPS)
+[bench  ]   -> raw_mcycle= 46.64 MCPS (1-cyc pipe) + ace_0x7c0= 0.33 MCPS (2-cyc pen)
+[bench  ] 3A 16k tail=128ms      avg=  1087436 cyc/20ms ( 54.37 MCPS,  13.6% @400MHz)  max=  1107679 cyc ( 55.38 MCPS)
+[bench  ]   -> raw_mcycle= 53.75 MCPS (1-cyc pipe) + ace_0x7c0= 0.62 MCPS (2-cyc pen)
+[bench  ] FWP DSP (Tx+Rx+DRC)    avg=    44965 cyc/20ms (  2.25 MCPS,   0.6% @400MHz)  max=    44965 cyc (  2.25 MCPS)
+[stress ] 200 frames x 20ms (4.0s dynamic ST/DT/burst/noise), target=400 MHz, source=CSR->mcycle+ACE(0x7C0)
+[stress ] AMR-WB 23.85k Enc        avg= 74.38 MCPS (18.6%)  p95= 75.47  p99= 78.19  max= 78.21 MCPS (19.6% @400MHz)
+[stress ] AMR-WB 23.85k Dec        avg= 19.16 MCPS ( 4.8%)  p95= 19.53  p99= 19.66  max= 19.77 MCPS ( 4.9% @400MHz)
+[stress ] FD 12.65k+3A+FWP(128m)   avg=141.96 MCPS (35.5%)  p95=145.19  p99=147.20  max=148.16 MCPS (37.0% @400MHz)
+warning: The echo canceller started acting funny and got slapped (reset). It swears it will behave now.
+[stress ] FD 23.85k+3A+FWP(128m)   avg=150.19 MCPS (37.5%)  p95=152.60  p99=155.84  max=164.38 MCPS (41.1% @400MHz)
+[amr_aec] done, exit code 0
+EXITCODE=0
+== PASS（guest 退出码 0）
