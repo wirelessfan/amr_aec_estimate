@@ -17,12 +17,20 @@
 #endif
 
 #if defined(__riscv)
+#if defined(RV32_ACE)
+#include "rv32_ace.h"
+const char *cycle_bench_source_name(void) { return "CSR->mcycle+ACE(0x7C0)"; }
+#else
 const char *cycle_bench_source_name(void) { return "CSR->mcycle"; }
+#endif
 uint32_t    cycle_bench_target_mhz(void)  { return 400u; }
 
 uint32_t cycle_bench_read(void) {
     uint32_t c;
     __asm__ volatile ("rdcycle %0" : "=r"(c));
+#if defined(RV32_ACE)
+    c += ace_read_extra_cycles();
+#endif
     return c;
 }
 

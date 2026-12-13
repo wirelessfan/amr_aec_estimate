@@ -1,0 +1,18 @@
+# AndesCore D25F ACE Prototype Decode Tree (for QEMU target/riscv/)
+# Copy to: target/riscv/xandes_ace.decode
+
+%rd    7:5
+%rs1   15:5
+%rs2   20:5
+
+&r     rd rs1 rs2
+@r     ....... ..... ..... ... ..... ....... &r %rs2 %rs1 %rd
+
+# Group A: custom-0 (0001011) - Q15 Fixed-Point FIR / AMR-WB
+ace_kmada      0000000 ..... ..... 000 ..... 0001011 @r
+ace_kaddw      0000000 ..... ..... 001 ..... 0001011 @r
+
+# Group B: custom-1 (0101011) - Packed 64-bit Complex F32 MDF / FFT
+ace_cmac_f32   0000000 ..... ..... 000 ..... 0101011 @r
+ace_cmacc_f32  0000000 ..... ..... 001 ..... 0101011 @r
+ace_cmagsq_f32 0000000 ..... ..... 010 ..... 0101011 @r

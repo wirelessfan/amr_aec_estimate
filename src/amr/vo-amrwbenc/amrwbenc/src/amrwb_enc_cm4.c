@@ -3,11 +3,17 @@
  * Uses official CMSIS cmsis_gcc.h intrinsics for single-cycle dual 16x16->32 MAC.
  * 100% 3GPP TS 26.174 bit-exact.
  */
-#if defined(AMR_CM4_DSP) && defined(__ARM_FEATURE_DSP)
+#if defined(AMR_CM4_DSP) && (defined(__ARM_FEATURE_DSP) || (defined(__riscv) && defined(RV32_ACE)))
 
 #include <stdint.h>
 #include <string.h>
+#if defined(__riscv) && defined(RV32_ACE)
+#include "rv32_ace.h"
+#define __SMLAD(a, b, acc) ace_kmada((acc), (a), (b))
+#define __QADD(a, b)       ace_kaddw((a), (b))
+#else
 #include "cmsis_compiler.h"
+#endif
 #include "typedef.h"
 #include "basic_op.h"
 #include "cnst.h"

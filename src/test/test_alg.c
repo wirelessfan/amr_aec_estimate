@@ -1209,9 +1209,45 @@ static int test_3gpp_t207_dtx_cng_3a_16k(void) {
 #endif
 }
 
+
+#if defined(__riscv) && defined(RV32_ACE)
+#include "rv32_ace.h"
+static int test_rv32_ace_selftest(void) {
+    uint32_t e0 = ace_read_extra_cycles();
+    /* 1. ace.kmada: 10 + 3*4 + (-2)*5 = 12 */
+    uint32_t pa = ((uint32_t)(uint16_t)(int16_t)(-2) << 16) | (uint16_t)(int16_t)3;
+    uint32_t pb = ((uint32_t)(uint16_t)(int16_t)(5)  << 16) | (uint16_t)(int16_t)4;
+    int32_t  r1 = ace_kmada(10, pa, pb);
+    /* 2. ace.kaddw saturation: INT32_MAX + 100 = INT32_MAX */
+    int32_t  r2 = ace_kaddw(0x7FFFFFFF, 100);
+    /* 3. ace.cmac.f32: (1+2i) + (3+4i)*(5+6i) = (1+2i) + (-9+38i) = (-8+40i) */
+    ace_cfloat_t c = ace_cmac_f32(ace_pack_cf(1.0f, 2.0f), ace_pack_cf(3.0f, 4.0f), ace_pack_cf(5.0f, 6.0f));
+    float out_c[2];
+    ace_store_cf(out_c, c);
+    /* 4. ace.cmacc.f32: (0+0i) + (3+4i)*conj(5+6i) = (39+2i) */
+    ace_cfloat_t cc = ace_cmacc_f32(ace_pack_cf(0.0f, 0.0f), ace_pack_cf(3.0f, 4.0f), ace_pack_cf(5.0f, 6.0f));
+    float out_cc[2];
+    ace_store_cf(out_cc, cc);
+    /* 5. ace.cmagsq.f32: 1.0 + 3^2 + 4^2 = 26.0 */
+    float ms = ace_cf_re(ace_cmagsq_f32(ace_pack_cf(1.0f, 0.0f), ace_pack_cf(3.0f, 4.0f)));
+    uint32_t de = ace_read_extra_cycles() - e0;
+    int ok = (r1 == 12) && (r2 == 0x7FFFFFFF) &&
+             (fabsf(out_c[0] + 8.0f) < 1e-4f) && (fabsf(out_c[1] - 40.0f) < 1e-4f) &&
+             (fabsf(out_cc[0] - 39.0f) < 1e-4f) && (fabsf(out_cc[1] - 2.0f) < 1e-4f) &&
+             (fabsf(ms - 26.0f) < 1e-4f) && (de >= 2u);
+    printf("[rv32_ace] kmada=%ld kaddw=0x%08lx cmac=(%.1f,%.1f) cmacc=(%.1f,%.1f) magsq=%.1f extra_cyc=%lu -> %s\n",
+           (long)r1, (unsigned long)(uint32_t)r2, (double)out_c[0], (double)out_c[1],
+           (double)out_cc[0], (double)out_cc[1], (double)ms, (unsigned long)de, ok ? "ok" : "FAIL");
+    return ok ? 0 : -1;
+}
+#endif
+
 int test_alg_run(void) {
     int rc;
     printf("[alg_3a ] linked backends: %s\n", alg_3a_backend_info());
+#if defined(__riscv) && defined(RV32_ACE)
+    if ((rc = test_rv32_ace_selftest()) != 0) return rc;
+#endif
 
     /* Single-talk 64 ms vs 128 ms tail comparison (short path + 80 ms late reflection) */
     if ((rc = test_aec_tail_case(16000,  64, 0)) != 0) { printf("[alg_3a ] FAIL aec 16k 64ms (%d)\n", rc); return rc; }

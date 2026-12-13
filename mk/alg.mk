@@ -121,7 +121,8 @@ ifdef SPEEX_NEEDED
     endif
     CMSIS_DSP_DIR := $(ALG_ROOT)/cmsis_dsp
     SPEEX_DEFS += -DUSE_CMSIS_DSP -DARM_MATH_CM4 -DARM_MATH_LOOPUNROLL
-    SPEEX_INC  += -I$(CMSIS_DSP_DIR)/Include
+    SPEEX_DEFS += $(if $(filter 1,$(RV32_ACE)),-DRV32_ACE=1 -I$(SRC)/alg,)
+SPEEX_INC  += -I$(CMSIS_DSP_DIR)/Include
     SPEEX_SRCS += $(SPEEX_DIR)/libspeexdsp/kiss_fft_cmsis.c
     CMSIS_DSP_SRCS := \
       $(CMSIS_DSP_DIR)/Source/TransformFunctions/arm_cfft_f32.c \

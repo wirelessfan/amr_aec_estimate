@@ -43,6 +43,7 @@ else
 endif
 CSTD ?= gnu99
 BENCH_STRESS ?= 0
+RV32_ACE ?= 0
 CFLAGS_EXTRA ?=
 
 OPT ?= $(if $(filter debug,$(CONFIG)),-Og,-O2)
@@ -51,7 +52,7 @@ OPT ?= $(if $(filter debug,$(CONFIG)),-Og,-O2)
 # 板子和 FreeRTOS 的开关做成宏，C 和汇编都拿得到（定义见 mk/device.mk、mk/freertos.mk）：
 #   DEVICE_QEMU_VIRT / DEVICE_U560  其中一个是 1
 #   FREERTOS_ENABLE                 0 或 1
-CFLAGS_COMMON := $(ARCH_FLAGS) $(if $(filter 1,$(BENCH_STRESS)),-DBENCH_STRESS=1,) $(DEVICE_CFLAGS) -DFREERTOS_ENABLE=$(FREERTOS_ENABLE) \
+CFLAGS_COMMON := $(ARCH_FLAGS) $(if $(filter 1,$(BENCH_STRESS) $(RV32_ACE)),-DBENCH_STRESS=1,) $(if $(filter 1,$(RV32_ACE)),-DRV32_ACE=1,) $(DEVICE_CFLAGS) -DFREERTOS_ENABLE=$(FREERTOS_ENABLE) \
                  -std=$(CSTD) -g -Wall -Wno-unused-function \
                  -ffunction-sections -fdata-sections -MMD -MP
 CFLAGS := $(CFLAGS_COMMON) $(OPT) $(CFLAGS_EXTRA)

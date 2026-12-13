@@ -208,6 +208,9 @@ static inline void filter_dc_notch16(const spx_int16_t *in, spx_word16_t radius,
    }
 }
 
+#if defined(__riscv) && defined(RV32_ACE) && !defined(FIXED_POINT)
+#include "rv32_ace.h"
+#endif
 #if defined(USE_CMSIS_DSP) && !defined(FIXED_POINT)
 #include "arm_math.h"
 #endif
@@ -253,6 +256,15 @@ static inline void power_spectrum(const spx_word16_t *X, spx_word32_t *ps, int N
    ps[0] = X[0] * X[0];
    arm_cmplx_mag_squared_f32((const float *)(X + 1), (float *)(ps + 1), (uint32_t)((N - 2) >> 1));
    ps[N >> 1] = X[N - 1] * X[N - 1];
+#elif defined(__riscv) && defined(RV32_ACE) && !defined(FIXED_POINT)
+   int i, j;
+   const ace_cfloat_t z0 = ace_pack_cf(0.0f, 0.0f);
+   ps[0] = X[0] * X[0];
+   for (i = 1, j = 1; i < N - 1; i += 2, j++) {
+      ace_cfloat_t res = ace_cmagsq_f32(z0, ace_load_cf(&X[i]));
+      ps[j] = ace_cf_re(res);
+   }
+   ps[j] = X[i] * X[i];
 #else
    int i, j;
    ps[0]=MULT16_16(X[0],X[0]);
@@ -269,6 +281,15 @@ static inline void power_spectrum_accum(const spx_word16_t *X, spx_word32_t *ps,
 {
 #if defined(SPEEX_USE_NEON) && !defined(FIXED_POINT)
    mdf_power_spectrum_accum_neon(X, ps, N);
+#elif defined(__riscv) && defined(RV32_ACE) && !defined(FIXED_POINT)
+   int i, j;
+   ps[0] += X[0] * X[0];
+   for (i = 1, j = 1; i < N - 1; i += 2, j++) {
+      ace_cfloat_t acc = ace_pack_cf(ps[j], 0.0f);
+      acc = ace_cmagsq_f32(acc, ace_load_cf(&X[i]));
+      ps[j] = ace_cf_re(acc);
+   }
+   ps[j] += X[i] * X[i];
 #else
    int i, j;
    ps[0]+=MULT16_16(X[0],X[0]);
@@ -342,6 +363,21 @@ static inline void spectral_mul_accum(const spx_word16_t *X, const spx_word32_t 
 {
 #if defined(SPEEX_USE_NEON)
    mdf_spectral_mul_accum_neon(X, Y, acc, N, M);
+#elif defined(__riscv) && defined(RV32_ACE)
+   int i, j;
+   for (i = 0; i < N; i++)
+      acc[i] = 0.0f;
+   for (j = 0; j < M; j++) {
+      acc[0] += X[0] * Y[0];
+      for (i = 1; i < N - 1; i += 2) {
+         ace_cfloat_t c = ace_load_cf(&acc[i]);
+         c = ace_cmac_f32(c, ace_load_cf(&X[i]), ace_load_cf(&Y[i]));
+         ace_store_cf(&acc[i], c);
+      }
+      acc[i] += X[i] * Y[i];
+      X += N;
+      Y += N;
+   }
 #else
    int i,j;
    for (i=0;i<N;i++)
@@ -370,12 +406,26 @@ static inline void weighted_spectral_mul_conj(const spx_float_t *w, const spx_fl
    spx_float_t W;
    W = FLOAT_AMULT(p, w[0]);
    prod[0] = FLOAT_MUL32(W,MULT16_16(X[0],Y[0]));
+#if defined(__riscv) && defined(RV32_ACE) && !defined(FIXED_POINT)
+   {
+      const ace_cfloat_t z0 = ace_pack_cf(0.0f, 0.0f);
+      for (i = 1, j = 1; i < N - 1; i += 2, j++) {
+         W = FLOAT_AMULT(p, w[j]);
+         /* conj(X) * Y == Y * conj(X) */
+         ace_cfloat_t c = ace_cmacc_f32(z0, ace_load_cf(&Y[i]), ace_load_cf(&X[i]));
+         ace_store_cf(&prod[i], c);
+         prod[i]   *= W;
+         prod[i+1] *= W;
+      }
+   }
+#else
    for (i=1,j=1;i<N-1;i+=2,j++)
    {
       W = FLOAT_AMULT(p, w[j]);
       prod[i] = FLOAT_MUL32(W,MAC16_16(MULT16_16(X[i],Y[i]), X[i+1],Y[i+1]));
       prod[i+1] = FLOAT_MUL32(W,MAC16_16(MULT16_16(-X[i+1],Y[i]), X[i],Y[i+1]));
    }
+#endif
    W = FLOAT_AMULT(p, w[j]);
    prod[i] = FLOAT_MUL32(W,MULT16_16(X[i],Y[i]));
 }
