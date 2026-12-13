@@ -17,6 +17,9 @@ THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND 
 #endif
 
 #include "os_support.h"
+#if defined(__riscv) && defined(RV32_ACE) && !defined(FIXED_POINT)
+#include "rv32_ace.h"
+#endif
 #include "kiss_fftr.h"
 #include "_kiss_fft_guts.h"
 
@@ -115,6 +118,49 @@ void kiss_fftr(kiss_fftr_cfg st,const kiss_fft_scalar *timedata,kiss_fft_cpx *fr
     freqdata[ncfft].i = freqdata[0].i = 0;
 #endif
 
+#if defined(__riscv) && defined(RV32_ACE) && !defined(FIXED_POINT)
+    {
+        ace_cfloat_t half = ace_pack_cf(0.5f, 0.0f);
+        ace_cfloat_t conj_mul = ace_pack_cf(1.0f, 0.0f); /* unused */
+        (void)conj_mul;
+    #if defined(__riscv) && defined(RV32_ACE) && !defined(FIXED_POINT)
+    for (k = 1; k <= ncfft / 2; ++k) {
+        ace_cfloat_t v_fk   = ace_load_cf(&freqdata[k].r);
+        kiss_fft_cpx c_nk   = freqdata[ncfft - k];
+        ace_cfloat_t v_fnkc = ace_pack_cf(c_nk.r, -c_nk.i);
+        ace_cfloat_t v_fek  = ace_cadd_f32(v_fk, v_fnkc);
+        ace_cfloat_t v_tmp  = ace_csub_f32(v_fk, v_fnkc);
+        ace_cfloat_t v_tw   = ace_load_cf(&st->super_twiddles[k].r);
+        ace_cfloat_t v_sum  = ace_bfly2_f32(v_fek, v_tmp, v_tw);
+        ace_cfloat_t v_dif  = ace_mvbfly_f32();
+        ace_store_cf(&st->tmpbuf[k].r, v_sum);
+        kiss_fft_cpx d_tmp;
+        ace_store_cf(&d_tmp.r, v_dif);
+        st->tmpbuf[ncfft - k].r = d_tmp.r;
+        st->tmpbuf[ncfft - k].i = -d_tmp.i;
+    }
+    kiss_fft(st->substate, st->tmpbuf, (kiss_fft_cpx *)timedata);
+    return;
+#endif
+    for (k = 1; k <= ncfft / 2; ++k) {
+            ace_cfloat_t v_fpk  = ace_load_cf(&st->tmpbuf[k].r);
+            kiss_fft_cpx c_nk   = st->tmpbuf[ncfft - k];
+            ace_cfloat_t v_fpnk = ace_pack_cf(c_nk.r, -c_nk.i);
+            ace_cfloat_t v_f1k  = ace_cadd_f32(v_fpk, v_fpnk);
+            ace_cfloat_t v_f2k  = ace_csub_f32(v_fpk, v_fpnk);
+            ace_cfloat_t v_tw   = ace_load_cf(&st->super_twiddles[k].r);
+            ace_cfloat_t v_sum  = ace_bfly2_f32(v_f1k, v_f2k, v_tw);
+            ace_cfloat_t v_dif  = ace_mvbfly_f32();
+            ace_store_cf(&freqdata[k].r, ace_cmul_f32(v_sum, half));
+            /* freqdata[ncfft-k] = { 0.5*(f1k.r - tw.r), 0.5*(tw.i - f1k.i) } = conj(0.5 * v_dif) */
+            kiss_fft_cpx d_tmp;
+            ace_store_cf(&d_tmp.r, v_dif);
+            freqdata[ncfft - k].r = 0.5f * d_tmp.r;
+            freqdata[ncfft - k].i = -0.5f * d_tmp.i;
+        }
+        return;
+    }
+#endif
     for ( k=1;k <= ncfft/2 ; ++k ) {
         fpk    = st->tmpbuf[k];
         fpnk.r =   st->tmpbuf[ncfft-k].r;

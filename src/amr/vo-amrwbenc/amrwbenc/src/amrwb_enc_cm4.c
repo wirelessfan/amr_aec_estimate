@@ -60,7 +60,7 @@ static inline uint32_t load_s16x2(const Word16 *p)
 #endif
 }
 
-Word32 amrwb_dot_s16_cm4(const Word16 *a, const Word16 *b, int len)
+static inline Word32 amrwb_dot_s16_inline(const Word16 *a, const Word16 *b, int len)
 {
     int32_t acc = 0;
     int n = len >> 2;
@@ -81,6 +81,11 @@ Word32 amrwb_dot_s16_cm4(const Word16 *a, const Word16 *b, int len)
     return acc;
 }
 
+Word32 amrwb_dot_s16_cm4(const Word16 *a, const Word16 *b, int len)
+{
+    return amrwb_dot_s16_inline(a, b, len);
+}
+
 void Convolve_cm4(Word16 x[], Word16 h[], Word16 y[], Word16 L)
 {
     Word16 h_rev[L_SUBFR];
@@ -93,8 +98,14 @@ void Convolve_cm4(Word16 x[], Word16 h[], Word16 y[], Word16 L)
         const Word16 *px = x;
         const Word16 *ph = &h_rev[L - 1 - n];
         int32_t s = 0;
-        int pairs = cnt >> 1;
-        while (pairs--) {
+        int quads = cnt >> 2;
+        while (quads--) {
+            s = dsp_smlad(load_s16x2(px),     load_s16x2(ph),     s);
+            s = dsp_smlad(load_s16x2(px + 2), load_s16x2(ph + 2), s);
+            px += 4;
+            ph += 4;
+        }
+        if (cnt & 2) {
             s = dsp_smlad(load_s16x2(px), load_s16x2(ph), s);
             px += 2;
             ph += 2;
@@ -201,8 +212,8 @@ void cor_h_vec_012_cm4(Word16 h[], Word16 vec[], Word16 track,
     for (int i = 0; i < 16; i++) {
         int len1 = 64 - pos;
         int len2 = 63 - pos;
-        int32_t s1 = amrwb_dot_s16_cm4(h, &vec[pos], len1) << 2;
-        int32_t s2 = amrwb_dot_s16_cm4(h, &vec[pos + 1], len2) << 2;
+        int32_t s1 = amrwb_dot_s16_inline(h, &vec[pos], len1) << 2;
+        int32_t s2 = amrwb_dot_s16_inline(h, &vec[pos + 1], len2) << 2;
         Word16 c1 = (Word16)((s1 + 0x8000) >> 16);
         Word16 c2 = (Word16)((s2 + 0x8000) >> 16);
         cor_1[i] = (Word16)(((int32_t)c1 * (int32_t)sign[pos]) >> 15) + (*p0++);
@@ -222,8 +233,8 @@ void cor_h_vec_30_cm4(Word16 h[], Word16 vec[], Word16 track,
     for (int i = 0; i < 16; i++) {
         int len2 = 64 - pos;
         int len1 = 61 - pos;
-        int32_t s2 = amrwb_dot_s16_cm4(h, &vec[pos], len2) << 2;
-        int32_t s1 = amrwb_dot_s16_cm4(h, &vec[pos + 3], len1) << 2;
+        int32_t s2 = amrwb_dot_s16_inline(h, &vec[pos], len2) << 2;
+        int32_t s1 = amrwb_dot_s16_inline(h, &vec[pos + 3], len1) << 2;
         Word16 c1 = (Word16)((s1 + 0x8000) >> 16);
         Word16 c2 = (Word16)((s2 + 0x8000) >> 16);
         cor_1[i] = (Word16)(((int32_t)c1 * (int32_t)sign[pos + 3]) >> 15) + (*p0++);
@@ -232,4 +243,131 @@ void cor_h_vec_30_cm4(Word16 h[], Word16 vec[], Word16 track,
     }
 }
 
+void down_samp_cm4(const Word16 *sig, Word16 *sig_d, Word32 L_frame_d, const Word16 fir_down1[4][30])
+{
+    Word32 pos = 0;
+    for (Word32 j = 0; j < L_frame_d; j++) {
+        Word32 i = (pos >> 2);
+        Word32 frac = pos & 3;
+        const Word16 *px = sig + i - 14; /* NB_COEF_DOWN - 1 = 14 */
+        const Word16 *py = fir_down1[frac];
+        int32_t s = 0;
+        s = dsp_smlad(load_s16x2(px +  0), load_s16x2(py +  0), s);
+        s = dsp_smlad(load_s16x2(px +  2), load_s16x2(py +  2), s);
+        s = dsp_smlad(load_s16x2(px +  4), load_s16x2(py +  4), s);
+        s = dsp_smlad(load_s16x2(px +  6), load_s16x2(py +  6), s);
+        s = dsp_smlad(load_s16x2(px +  8), load_s16x2(py +  8), s);
+        s = dsp_smlad(load_s16x2(px + 10), load_s16x2(py + 10), s);
+        s = dsp_smlad(load_s16x2(px + 12), load_s16x2(py + 12), s);
+        s = dsp_smlad(load_s16x2(px + 14), load_s16x2(py + 14), s);
+        s = dsp_smlad(load_s16x2(px + 16), load_s16x2(py + 16), s);
+        s = dsp_smlad(load_s16x2(px + 18), load_s16x2(py + 18), s);
+        s = dsp_smlad(load_s16x2(px + 20), load_s16x2(py + 20), s);
+        s = dsp_smlad(load_s16x2(px + 22), load_s16x2(py + 22), s);
+        s = dsp_smlad(load_s16x2(px + 24), load_s16x2(py + 24), s);
+        s = dsp_smlad(load_s16x2(px + 26), load_s16x2(py + 26), s);
+        s = dsp_smlad(load_s16x2(px + 28), load_s16x2(py + 28), s);
+        s = dsp_qadd(s, s);
+        s = dsp_qadd(s, s);
+        s = dsp_qadd(s, 0x8000);
+        sig_d[j] = (Word16)(s >> 16);
+        pos += 5; /* FAC5 */
+    }
+}
+
+void pred_lt4_fir32_cm4(Word16 *dst, const Word16 *x, const Word16 *c, Word32 L_subfr)
+{
+    const uint32_t c0  = load_s16x2(c +  0);
+    const uint32_t c1  = load_s16x2(c +  2);
+    const uint32_t c2  = load_s16x2(c +  4);
+    const uint32_t c3  = load_s16x2(c +  6);
+    const uint32_t c4  = load_s16x2(c +  8);
+    const uint32_t c5  = load_s16x2(c + 10);
+    const uint32_t c6  = load_s16x2(c + 12);
+    const uint32_t c7  = load_s16x2(c + 14);
+    const uint32_t c8  = load_s16x2(c + 16);
+    const uint32_t c9  = load_s16x2(c + 18);
+    const uint32_t c10 = load_s16x2(c + 20);
+    const uint32_t c11 = load_s16x2(c + 22);
+    const uint32_t c12 = load_s16x2(c + 24);
+    const uint32_t c13 = load_s16x2(c + 26);
+    const uint32_t c14 = load_s16x2(c + 28);
+    const uint32_t c15 = load_s16x2(c + 30);
+
+    for (Word32 j = 0; j < L_subfr; j++) {
+        const Word16 *px = x + j;
+        int32_t s = 0;
+        s = dsp_smlad(load_s16x2(px +  0), c0,  s);
+        s = dsp_smlad(load_s16x2(px +  2), c1,  s);
+        s = dsp_smlad(load_s16x2(px +  4), c2,  s);
+        s = dsp_smlad(load_s16x2(px +  6), c3,  s);
+        s = dsp_smlad(load_s16x2(px +  8), c4,  s);
+        s = dsp_smlad(load_s16x2(px + 10), c5,  s);
+        s = dsp_smlad(load_s16x2(px + 12), c6,  s);
+        s = dsp_smlad(load_s16x2(px + 14), c7,  s);
+        s = dsp_smlad(load_s16x2(px + 16), c8,  s);
+        s = dsp_smlad(load_s16x2(px + 18), c9,  s);
+        s = dsp_smlad(load_s16x2(px + 20), c10, s);
+        s = dsp_smlad(load_s16x2(px + 22), c11, s);
+        s = dsp_smlad(load_s16x2(px + 24), c12, s);
+        s = dsp_smlad(load_s16x2(px + 26), c13, s);
+        s = dsp_smlad(load_s16x2(px + 28), c14, s);
+        s = dsp_smlad(load_s16x2(px + 30), c15, s);
+        s = dsp_qadd(s, s);
+        s = dsp_qadd(s, s);
+        s = dsp_qadd(s, 0x8000);
+        dst[j] = (Word16)(s >> 16);
+    }
+}
+
+void Syn_filt_32_cm4(Word16 a[], Word16 m, Word16 exc[], Word16 Qnew,
+                     Word16 sig_hi[], Word16 sig_lo[], Word16 lg)
+{
+    (void)m;
+    Word16 a_rev[16];
+    for (int k = 0; k < 16; k++) {
+        a_rev[k] = a[15 - k];
+    }
+    const uint32_t a0 = load_s16x2(&a_rev[0]);
+    const uint32_t a1 = load_s16x2(&a_rev[2]);
+    const uint32_t a2 = load_s16x2(&a_rev[4]);
+    const uint32_t a3 = load_s16x2(&a_rev[6]);
+    const uint32_t a4 = load_s16x2(&a_rev[8]);
+    const uint32_t a5 = load_s16x2(&a_rev[10]);
+    const uint32_t a6 = load_s16x2(&a_rev[12]);
+    const uint32_t a7 = load_s16x2(&a_rev[14]);
+    const Word32 c0 = a[0] >> (4 + Qnew);
+
+    for (int i = 0; i < lg; i++) {
+        const Word16 *plo = &sig_lo[i - 16];
+        const Word16 *phi = &sig_hi[i - 16];
+        int32_t dlo = 0, dhi = 0;
+        dlo = dsp_smlad(load_s16x2(plo +  0), a0, dlo);
+        dhi = dsp_smlad(load_s16x2(phi +  0), a0, dhi);
+        dlo = dsp_smlad(load_s16x2(plo +  2), a1, dlo);
+        dhi = dsp_smlad(load_s16x2(phi +  2), a1, dhi);
+        dlo = dsp_smlad(load_s16x2(plo +  4), a2, dlo);
+        dhi = dsp_smlad(load_s16x2(phi +  4), a2, dhi);
+        dlo = dsp_smlad(load_s16x2(plo +  6), a3, dlo);
+        dhi = dsp_smlad(load_s16x2(phi +  6), a3, dhi);
+        dlo = dsp_smlad(load_s16x2(plo +  8), a4, dlo);
+        dhi = dsp_smlad(load_s16x2(phi +  8), a4, dhi);
+        dlo = dsp_smlad(load_s16x2(plo + 10), a5, dlo);
+        dhi = dsp_smlad(load_s16x2(phi + 10), a5, dhi);
+        dlo = dsp_smlad(load_s16x2(plo + 12), a6, dlo);
+        dhi = dsp_smlad(load_s16x2(phi + 12), a6, dhi);
+        dlo = dsp_smlad(load_s16x2(plo + 14), a7, dlo);
+        dhi = dsp_smlad(load_s16x2(phi + 14), a7, dhi);
+
+        Word32 L_tmp = ((-dlo) >> 11) + (((Word32)exc[i] * c0) << 1) + (dhi << 1);
+        L_tmp >>= 3;
+        Word16 hi = (Word16)(L_tmp >> 16);
+        sig_hi[i] = hi;
+        L_tmp >>= 4;
+        sig_lo[i] = (Word16)(L_tmp - ((Word32)hi << 13));
+    }
+}
+
 #endif /* (AMR_CM4_DSP && __ARM_FEATURE_DSP) || (AMR_RV32_ACE && __riscv && RV32_ACE) */
+
+

@@ -21,6 +21,9 @@ THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND 
 #include "_kiss_fft_guts.h"
 #include "arch.h"
 #include "os_support.h"
+#if defined(__riscv) && defined(RV32_ACE) && !defined(FIXED_POINT)
+#include "rv32_ace.h"
+#endif
 
 /* The guts header contains all the multiplication and addition macros that are defined for
  fixed or floating point complex numbers.  It also declares the kf_ internal functions.
@@ -38,6 +41,31 @@ static void kf_bfly2(
     kiss_fft_cpx * Fout2;
     kiss_fft_cpx * tw1;
     kiss_fft_cpx t;
+#if defined(__riscv) && defined(RV32_ACE) && !defined(FIXED_POINT)
+    {
+       int i, j;
+       kiss_fft_cpx *Fout_beg = Fout;
+       (void)t;
+       for (i = 0; i < N; i++) {
+          Fout = Fout_beg + i * mm;
+          Fout2 = Fout + m;
+          tw1 = st->twiddles;
+          for (j = 0; j < m; j++) {
+             ace_cfloat_t a = ace_load_cf(&Fout->r);
+             ace_cfloat_t b = ace_load_cf(&Fout2->r);
+             ace_cfloat_t w = ace_load_cf(&tw1->r);
+             tw1 += fstride;
+             ace_cfloat_t out0 = ace_bfly2_f32(a, b, w);
+             ace_cfloat_t out1 = ace_mvbfly_f32();
+             ace_store_cf(&Fout->r,  out0);
+             ace_store_cf(&Fout2->r, out1);
+             ++Fout2;
+             ++Fout;
+          }
+       }
+       return;
+    }
+#endif
     if (!st->inverse) {
        int i,j;
        kiss_fft_cpx * Fout_beg = Fout;
@@ -98,6 +126,60 @@ static void kf_bfly4(
     const size_t m3=3*m;
     int i, j;
 
+#if defined(__riscv) && defined(RV32_ACE) && !defined(FIXED_POINT)
+    {
+       kiss_fft_cpx *Fout_beg = Fout;
+       (void)scratch;
+       if (st->inverse) {
+          for (i = 0; i < N; i++) {
+             Fout = Fout_beg + i * mm;
+             tw3 = tw2 = tw1 = st->twiddles;
+             for (j = 0; j < m; j++) {
+                ace_cfloat_t x0 = ace_load_cf(&Fout[0].r);
+                ace_cfloat_t s0 = ace_cmul_f32(ace_load_cf(&Fout[m].r),  ace_load_cf(&tw1->r));
+                ace_cfloat_t s1 = ace_cmul_f32(ace_load_cf(&Fout[m2].r), ace_load_cf(&tw2->r));
+                ace_cfloat_t s2 = ace_cmul_f32(ace_load_cf(&Fout[m3].r), ace_load_cf(&tw3->r));
+                tw1 += fstride;
+                tw2 += fstride * 2;
+                tw3 += fstride * 3;
+                ace_cfloat_t s5 = ace_csub_f32(x0, s1);
+                ace_cfloat_t a0 = ace_cadd_f32(x0, s1);
+                ace_cfloat_t s3 = ace_cadd_f32(s0, s2);
+                ace_cfloat_t s4 = ace_csub_f32(s0, s2);
+                ace_store_cf(&Fout[0].r,  ace_cadd_f32(a0, s3));
+                ace_store_cf(&Fout[m2].r, ace_csub_f32(a0, s3));
+                ace_store_cf(&Fout[m].r,  ace_caddj_f32(s5, s4));
+                ace_store_cf(&Fout[m3].r, ace_csubj_f32(s5, s4));
+                ++Fout;
+             }
+          }
+       } else {
+          for (i = 0; i < N; i++) {
+             Fout = Fout_beg + i * mm;
+             tw3 = tw2 = tw1 = st->twiddles;
+             for (j = 0; j < m; j++) {
+                ace_cfloat_t x0 = ace_load_cf(&Fout[0].r);
+                ace_cfloat_t s0 = ace_cmul_f32(ace_load_cf(&Fout[m].r),  ace_load_cf(&tw1->r));
+                ace_cfloat_t s1 = ace_cmul_f32(ace_load_cf(&Fout[m2].r), ace_load_cf(&tw2->r));
+                ace_cfloat_t s2 = ace_cmul_f32(ace_load_cf(&Fout[m3].r), ace_load_cf(&tw3->r));
+                tw1 += fstride;
+                tw2 += fstride * 2;
+                tw3 += fstride * 3;
+                ace_cfloat_t s5 = ace_csub_f32(x0, s1);
+                ace_cfloat_t a0 = ace_cadd_f32(x0, s1);
+                ace_cfloat_t s3 = ace_cadd_f32(s0, s2);
+                ace_cfloat_t s4 = ace_csub_f32(s0, s2);
+                ace_store_cf(&Fout[0].r,  ace_cadd_f32(a0, s3));
+                ace_store_cf(&Fout[m2].r, ace_csub_f32(a0, s3));
+                ace_store_cf(&Fout[m].r,  ace_csubj_f32(s5, s4));
+                ace_store_cf(&Fout[m3].r, ace_caddj_f32(s5, s4));
+                ++Fout;
+             }
+          }
+       }
+       return;
+    }
+#endif
     if (st->inverse)
     {
        kiss_fft_cpx * Fout_beg = Fout;
@@ -234,6 +316,46 @@ static void kf_bfly5(
     Fout4=Fout0+4*m;
 
     tw=st->twiddles;
+#if defined(__riscv) && defined(RV32_ACE) && !defined(FIXED_POINT)
+    {
+        (void)scratch;
+        ace_cfloat_t c_yar = ace_pack_cf(ya.r, 0.0f);
+        ace_cfloat_t c_ybr = ace_pack_cf(yb.r, 0.0f);
+        ace_cfloat_t c_nyai = ace_pack_cf(0.0f, -ya.i);
+        ace_cfloat_t c_nybi = ace_pack_cf(0.0f, -yb.i);
+        ace_cfloat_t c_pybi = ace_pack_cf(0.0f,  yb.i);
+        size_t s1 = fstride, s2 = 2 * fstride, s3 = 3 * fstride, s4 = 4 * fstride;
+        kiss_fft_cpx *tw1 = tw, *tw2 = tw, *tw3 = tw, *tw4 = tw;
+        for (u = 0; u < m; ++u) {
+            ace_cfloat_t x0 = ace_load_cf(&Fout0->r);
+            ace_cfloat_t p1 = ace_cmul_f32(ace_load_cf(&Fout1->r), ace_load_cf(&tw1->r));
+            ace_cfloat_t p2 = ace_cmul_f32(ace_load_cf(&Fout2->r), ace_load_cf(&tw2->r));
+            ace_cfloat_t p3 = ace_cmul_f32(ace_load_cf(&Fout3->r), ace_load_cf(&tw3->r));
+            ace_cfloat_t p4 = ace_cmul_f32(ace_load_cf(&Fout4->r), ace_load_cf(&tw4->r));
+            tw1 += s1; tw2 += s2; tw3 += s3; tw4 += s4;
+
+            ace_cfloat_t t7  = ace_cadd_f32(p1, p4);
+            ace_cfloat_t t10 = ace_csub_f32(p1, p4);
+            ace_cfloat_t t8  = ace_cadd_f32(p2, p3);
+            ace_cfloat_t t9  = ace_csub_f32(p2, p3);
+
+            ace_store_cf(&Fout0->r, ace_cadd_f32(x0, ace_cadd_f32(t7, t8)));
+
+            ace_cfloat_t t5  = ace_cmac_f32(ace_cmac_f32(x0, t7, c_yar), t8, c_ybr);
+            ace_cfloat_t t6  = ace_cmac_f32(ace_cmul_f32(t10, c_nyai), t9, c_nybi);
+            ace_store_cf(&Fout1->r, ace_csub_f32(t5, t6));
+            ace_store_cf(&Fout4->r, ace_cadd_f32(t5, t6));
+
+            ace_cfloat_t t11 = ace_cmac_f32(ace_cmac_f32(x0, t7, c_ybr), t8, c_yar);
+            ace_cfloat_t t12 = ace_cmac_f32(ace_cmul_f32(t10, c_pybi), t9, c_nyai);
+            ace_store_cf(&Fout2->r, ace_cadd_f32(t11, t12));
+            ace_store_cf(&Fout3->r, ace_csub_f32(t11, t12));
+
+            ++Fout0; ++Fout1; ++Fout2; ++Fout3; ++Fout4;
+        }
+        return;
+    }
+#endif
     for ( u=0; u<m; ++u ) {
         if (!st->inverse) {
         C_FIXDIV( *Fout0,5); C_FIXDIV( *Fout1,5); C_FIXDIV( *Fout2,5); C_FIXDIV( *Fout3,5); C_FIXDIV( *Fout4,5);

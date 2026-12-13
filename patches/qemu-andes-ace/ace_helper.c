@@ -1,5 +1,5 @@
 /*
- * AndesCore D25F ACE Prototype Runtime Helpers (for QEMU 10.2.50 target/riscv/)
+ * AndesCore D25F ACE Prototype v2 Runtime Helpers (for QEMU 10.2.x target/riscv/)
  * Copy to: target/riscv/ace_helper.c
  * Register in target/riscv/meson.build (riscv_ss.add(files('ace_helper.c')))
  * and declare in target/riscv/helper.h.
@@ -115,4 +115,84 @@ uint64_t HELPER(ace_cmagsq_f32)(CPURISCVState *env,
     unpack_cf(s1,  &ar, &ai);
     cr += ar * ar + ai * ai;
     return pack_cf(cr, ci);
+}
+
+/*
+ * Group B v2: ace.bfly2.f32 fd, fs1, fs2, fs3 (2-cycle -> +1 extra cycle in CSR 0x7C0)
+ *   t = fs2 * fs3
+ *   fd = fs1 + t
+ *   env->ace_acr_bfly = fs1 - t
+ */
+uint64_t HELPER(ace_bfly2_f32)(CPURISCVState *env,
+                               uint64_t s1,
+                               uint64_t s2,
+                               uint64_t s3)
+{
+    float ar, ai, br, bi, wr, wi;
+    unpack_cf(s1, &ar, &ai);
+    unpack_cf(s2, &br, &bi);
+    unpack_cf(s3, &wr, &wi);
+    float tr = br * wr - bi * wi;
+    float ti = br * wi + bi * wr;
+    env->ace_acr_bfly = pack_cf(ar - tr, ai - ti);
+    env->ace_extra_cycles += 1;
+    return pack_cf(ar + tr, ai + ti);
+}
+
+/* Group B v2: ace.mvbfly.f32 fd (1-cycle read of ACR_BFLY) */
+uint64_t HELPER(ace_mvbfly_f32)(CPURISCVState *env)
+{
+    return env->ace_acr_bfly;
+}
+
+/* Group B v2: ace.cmul.f32 fd, fs1, fs2 (2-cycle -> +1 extra cycle in CSR 0x7C0) */
+uint64_t HELPER(ace_cmul_f32)(CPURISCVState *env,
+                              uint64_t s1,
+                              uint64_t s2)
+{
+    float ar, ai, br, bi;
+    unpack_cf(s1, &ar, &ai);
+    unpack_cf(s2, &br, &bi);
+    env->ace_extra_cycles += 1;
+    return pack_cf(ar * br - ai * bi, ar * bi + ai * br);
+}
+
+/* Group B v2: ace.cadd.f32 fd, fs1, fs2 (1-cycle packed 2xFP32 add) */
+uint64_t HELPER(ace_cadd_f32)(CPURISCVState *env, uint64_t s1, uint64_t s2)
+{
+    (void)env;
+    float ar, ai, br, bi;
+    unpack_cf(s1, &ar, &ai);
+    unpack_cf(s2, &br, &bi);
+    return pack_cf(ar + br, ai + bi);
+}
+
+/* Group B v2: ace.caddj.f32 fd, fs1, fs2 (1-cycle: fs1 + j*fs2 = {ar - bi, ai + br}) */
+uint64_t HELPER(ace_caddj_f32)(CPURISCVState *env, uint64_t s1, uint64_t s2)
+{
+    (void)env;
+    float ar, ai, br, bi;
+    unpack_cf(s1, &ar, &ai);
+    unpack_cf(s2, &br, &bi);
+    return pack_cf(ar - bi, ai + br);
+}
+
+/* Group B v2: ace.csub.f32 fd, fs1, fs2 (1-cycle packed 2xFP32 sub) */
+uint64_t HELPER(ace_csub_f32)(CPURISCVState *env, uint64_t s1, uint64_t s2)
+{
+    (void)env;
+    float ar, ai, br, bi;
+    unpack_cf(s1, &ar, &ai);
+    unpack_cf(s2, &br, &bi);
+    return pack_cf(ar - br, ai - bi);
+}
+
+/* Group B v2: ace.csubj.f32 fd, fs1, fs2 (1-cycle: fs1 - j*fs2 = {ar + bi, ai - br}) */
+uint64_t HELPER(ace_csubj_f32)(CPURISCVState *env, uint64_t s1, uint64_t s2)
+{
+    (void)env;
+    float ar, ai, br, bi;
+    unpack_cf(s1, &ar, &ai);
+    unpack_cf(s2, &br, &bi);
+    return pack_cf(ar + bi, ai - br);
 }

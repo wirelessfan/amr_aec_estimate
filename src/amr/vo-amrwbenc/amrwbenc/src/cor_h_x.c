@@ -51,11 +51,15 @@ void cor_h_x(
 	L_max3 = 0;
 #ifdef AMR_NEON
 	extern Word32 amrwb_dot_s16_neon(const Word16 *a, const Word16 *b, Word32 len);
+#elif defined(AMR_RV32_ACE)
+	extern Word32 amrwb_dot_s16_cm4(const Word16 *a, const Word16 *b, int len);
 #endif
 	for (i = 0; i < L_SUBFR; i += STEP)
 	{
 #ifdef AMR_NEON
 		L_tmp = (amrwb_dot_s16_neon(&x[i], h, L_SUBFR - i) << 1) + 1;
+#elif defined(AMR_RV32_ACE)
+		L_tmp = (amrwb_dot_s16_cm4(&x[i], h, L_SUBFR - i) << 1) + 1;
 #else
 		L_tmp = 1;                                    /* 1 -> to avoid null dn[] */
 		p1 = &x[i];
@@ -73,6 +77,8 @@ void cor_h_x(
 
 #ifdef AMR_NEON
 		L_tmp = (amrwb_dot_s16_neon(&x[i+1], h, L_SUBFR - (i+1)) << 1) + 1;
+#elif defined(AMR_RV32_ACE)
+		L_tmp = (amrwb_dot_s16_cm4(&x[i+1], h, L_SUBFR - (i+1)) << 1) + 1;
 #else
 		L_tmp = 1L;
 		p1 = &x[i+1];
@@ -90,6 +96,8 @@ void cor_h_x(
 
 #ifdef AMR_NEON
 		L_tmp = (amrwb_dot_s16_neon(&x[i+2], h, L_SUBFR - (i+2)) << 1) + 1;
+#elif defined(AMR_RV32_ACE)
+		L_tmp = (amrwb_dot_s16_cm4(&x[i+2], h, L_SUBFR - (i+2)) << 1) + 1;
 #else
 		L_tmp = 1;
 		p1 = &x[i+2];
@@ -107,6 +115,8 @@ void cor_h_x(
 
 #ifdef AMR_NEON
 		L_tmp = (amrwb_dot_s16_neon(&x[i+3], h, L_SUBFR - (i+3)) << 1) + 1;
+#elif defined(AMR_RV32_ACE)
+		L_tmp = (amrwb_dot_s16_cm4(&x[i+3], h, L_SUBFR - (i+3)) << 1) + 1;
 #else
 		L_tmp = 1;
 		p1 = &x[i+3];

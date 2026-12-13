@@ -1,3 +1,6 @@
+#if defined(AMR_RV32_ACE) && defined(__riscv) && defined(RV32_ACE) && (!defined(AMR_RV32_ACE_INSN) || AMR_RV32_ACE_INSN != 0)
+#include "rv32_ace.h"
+#endif
 /* ------------------------------------------------------------------
  * Copyright (C) 1998-2009 PacketVideo
  *
@@ -275,6 +278,25 @@ int16 AmrWbInterpol(                      /* return result of interpolation */
 
     int16 tmp1, tmp2, tmp3, tmp4;
     int16 *pt_x = x - nb_coef - (nb_coef << 1) + 1;
+#if defined(AMR_RV32_ACE) && defined(__riscv) && defined(RV32_ACE) && (!defined(AMR_RV32_ACE_INSN) || AMR_RV32_ACE_INSN != 0)
+    (void)tmp1; (void)tmp2; (void)tmp3; (void)tmp4;
+    L_sum = 0x00002000L;
+    L_sum = ace_kmada(L_sum, ace_load_s16x2(pt_x +  0), ace_load_s16x2(pt_fir +  0));
+    L_sum = ace_kmada(L_sum, ace_load_s16x2(pt_x +  2), ace_load_s16x2(pt_fir +  2));
+    L_sum = ace_kmada(L_sum, ace_load_s16x2(pt_x +  4), ace_load_s16x2(pt_fir +  4));
+    L_sum = ace_kmada(L_sum, ace_load_s16x2(pt_x +  6), ace_load_s16x2(pt_fir +  6));
+    L_sum = ace_kmada(L_sum, ace_load_s16x2(pt_x +  8), ace_load_s16x2(pt_fir +  8));
+    L_sum = ace_kmada(L_sum, ace_load_s16x2(pt_x + 10), ace_load_s16x2(pt_fir + 10));
+    L_sum = ace_kmada(L_sum, ace_load_s16x2(pt_x + 12), ace_load_s16x2(pt_fir + 12));
+    L_sum = ace_kmada(L_sum, ace_load_s16x2(pt_x + 14), ace_load_s16x2(pt_fir + 14));
+    L_sum = ace_kmada(L_sum, ace_load_s16x2(pt_x + 16), ace_load_s16x2(pt_fir + 16));
+    L_sum = ace_kmada(L_sum, ace_load_s16x2(pt_x + 18), ace_load_s16x2(pt_fir + 18));
+    L_sum = ace_kmada(L_sum, ace_load_s16x2(pt_x + 20), ace_load_s16x2(pt_fir + 20));
+    L_sum = ace_kmada(L_sum, ace_load_s16x2(pt_x + 22), ace_load_s16x2(pt_fir + 22));
+    L_sum = ace_kaddw(L_sum, L_sum);
+    L_sum = ace_kaddw(L_sum, L_sum);
+    return ((int16)(L_sum >> 16));
+#endif
 
 
     tmp1 = *(pt_x++);

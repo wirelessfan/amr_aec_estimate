@@ -101,6 +101,10 @@ static void Down_samp(
 	extern void down_samp_neon(const Word16 *sig, Word16 *sig_d, Word32 L_frame_d, const Word16 fir_down1[4][30]);
 	down_samp_neon(sig, sig_d, L_frame_d, fir_down1);
 	return;
+#elif defined(AMR_RV32_ACE)
+	extern void down_samp_cm4(const Word16 *sig, Word16 *sig_d, Word32 L_frame_d, const Word16 fir_down1[4][30]);
+	down_samp_cm4(sig, sig_d, L_frame_d, fir_down1);
+	return;
 #endif
 	pos = 0;                                 /* position is in Q2 -> 1/4 resolution  */
 	for (j = 0; j < L_frame_d; j++)

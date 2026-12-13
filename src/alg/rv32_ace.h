@@ -5,26 +5,33 @@
 #include <string.h>
 
 /*
- * AndesCore D25F ACE (Andes Custom Extension) Prototype Intrinsics for RV32IMAFDC.
- * Emits raw RISC-V custom-0 (0x0b) & custom-1 (0x2b) R-type instructions via GCC `.insn r`,
+ * AndesCore D25F ACE (Andes Custom Extension) Prototype v2 Intrinsics for RV32IMAFDC.
+ * Emits raw RISC-V custom-0 (0x0b) & custom-1 (0x2b) R/R4-type instructions via GCC `.insn`,
  * requiring ZERO GCC/binutils modifications.
  *
- * Matching QEMU 10.2.50 patch kit: patches/qemu-andes-ace/
+ * Matching QEMU 10.2.x patch kit: patches/qemu-andes-ace/
  *
- * Instruction Encoding Table (v1 Prototype: 5 instructions):
+ * Instruction Encoding Table (v2 Prototype: 12 instructions):
  *   Group A (Fixed-Point Q15 FIR / AMR-WB, opcode = custom-0 = 0x0b):
  *     ace.kmada   rd, rs1, rs2   f3=0, f7=0x00  rd = sat32(rd + s16(rs1.lo)*s16(rs2.lo) + s16(rs1.hi)*s16(rs2.hi))
  *                                               (increments CSR 0x7C1 if 1-tap mid OR 2-tap sum overflows int32)
  *     ace.kaddw   rd, rs1, rs2   f3=1, f7=0x00  rd = sat32((int64_t)rs1 + (int64_t)rs2)
  *
- *   Group B (Packed 64-bit Complex F32 MDF, opcode = custom-1 = 0x2b):
+ *   Group B (Packed 64-bit Complex F32 MDF / FFT, opcode = custom-1 = 0x2b):
  *     Complex float pair packed in a 64-bit D-ext FP register: lo32 = re, hi32 = im.
- *     ace.cmac.f32   fd, fs1, fs2   f3=0, f7=0x00  fd += fs1 * fs2         (+1 extra RTL cycle in CSR 0x7C0)
- *     ace.cmacc.f32  fd, fs1, fs2   f3=1, f7=0x00  fd += fs1 * conj(fs2)   (+1 extra RTL cycle in CSR 0x7C0)
- *     ace.cmagsq.f32 fd, fs1, fs1   f3=2, f7=0x00  fd.re += fs1.re^2 + fs1.im^2
+ *     ace.cmac.f32   fd, fs1, fs2      f3=0, f7=0x00  fd += fs1 * fs2                   (+1 extra cyc in 0x7C0)
+ *     ace.cmacc.f32  fd, fs1, fs2      f3=1, f7=0x00  fd += fs1 * conj(fs2)             (+1 extra cyc in 0x7C0)
+ *     ace.cmagsq.f32 fd, fs1, fs1      f3=2, f7=0x00  fd.re += fs1.re^2 + fs1.im^2
+ *     ace.bfly2.f32  fd, fs1, fs2, fs3 f3=3, f2=0x00  t=fs2*fs3; fd=fs1+t; ACR=fs1-t    (+1 extra cyc in 0x7C0)
+ *     ace.mvbfly.f32 fd                f3=4, f7=0x00  fd = ACR_BFLY
+ *     ace.cmul.f32   fd, fs1, fs2      f3=5, f7=0x00  fd = fs1 * fs2                    (+1 extra cyc in 0x7C0)
+ *     ace.cadd.f32   fd, fs1, fs2      f3=6, f7=0x00  fd = fs1 + fs2
+ *     ace.caddj.f32  fd, fs1, fs2      f3=6, f7=0x01  fd = fs1 + j*fs2 = {r1-i2, i1+r2}
+ *     ace.csub.f32   fd, fs1, fs2      f3=7, f7=0x00  fd = fs1 - fs2
+ *     ace.csubj.f32  fd, fs1, fs2      f3=7, f7=0x01  fd = fs1 - j*fs2 = {r1+i2, i1-r2}
  *
  *   Custom CSRs (read-only M-mode):
- *     0x7C0 (CSR_ACE_EXTRA_CYC):  counter of multi-cycle ACE penalties (+1 per cmac/cmacc)
+ *     0x7C0 (CSR_ACE_EXTRA_CYC):  counter of multi-cycle ACE penalties (+1 per cmac/cmacc/cmul/bfly2)
  *     0x7C1 (CSR_ACE_SAT_EVENTS): counter of ace.kmada saturation/intermediate-overflow events
  *                                 (0 across TS 26.174 proves 2-tap kmada == 1-tap L_mac)
  */
@@ -81,10 +88,8 @@ static inline ace_cfloat_t ace_pack_cf(float re, float im) {
 
 /*
  * Direct 64-bit FP load/store for packed complex floats {re, im}.
- * Note: Half-complex FFT arrays (mdf.c) index odd float offsets (&X[1], &X[3]...),
- * which are 4-byte aligned. AndesCore D25F hardware and QEMU rv32 support 4-byte-aligned
- * fld/fsd natively; using direct fld/fsd avoids GCC's conservative byte-by-byte memcpy
- * stack bounce on -mstrict-align targets.
+ * AndesCore D25F hardware and QEMU rv32 support 4-byte-aligned fld/fsd natively;
+ * avoids GCC's conservative byte-by-byte memcpy stack bounce on -mstrict-align targets.
  */
 static inline ace_cfloat_t ace_load_cf(const float *p) {
     ace_cfloat_t d;
@@ -141,6 +146,82 @@ static inline ace_cfloat_t ace_cmagsq_f32(ace_cfloat_t acc, ace_cfloat_t a) {
         : "f"(a)
     );
     return acc;
+}
+
+/* v2: Radix-2 butterfly: returns a + b*w and writes a - b*w to ACR_BFLY */
+static inline ace_cfloat_t ace_bfly2_f32(ace_cfloat_t a, ace_cfloat_t b, ace_cfloat_t w) {
+    ace_cfloat_t out;
+    __asm__ volatile (
+        ".insn r4 0x2b, 3, 0, %0, %1, %2, %3"
+        : "=f"(out)
+        : "f"(a), "f"(b), "f"(w)
+    );
+    return out;
+}
+
+/* v2: Read ACR_BFLY (a - b*w from immediately preceding ace.bfly2.f32) */
+static inline ace_cfloat_t ace_mvbfly_f32(void) {
+    ace_cfloat_t out;
+    __asm__ volatile (
+        ".insn r 0x2b, 4, 0x00, %0, x0, x0"
+        : "=f"(out)
+    );
+    return out;
+}
+
+/* v2: Packed complex multiply a * b */
+static inline ace_cfloat_t ace_cmul_f32(ace_cfloat_t a, ace_cfloat_t b) {
+    ace_cfloat_t out;
+    __asm__ volatile (
+        ".insn r 0x2b, 5, 0x00, %0, %1, %2"
+        : "=f"(out)
+        : "f"(a), "f"(b)
+    );
+    return out;
+}
+
+/* v2: Packed complex add a + b */
+static inline ace_cfloat_t ace_cadd_f32(ace_cfloat_t a, ace_cfloat_t b) {
+    ace_cfloat_t out;
+    __asm__ volatile (
+        ".insn r 0x2b, 6, 0x00, %0, %1, %2"
+        : "=f"(out)
+        : "f"(a), "f"(b)
+    );
+    return out;
+}
+
+/* v2: Packed complex add with +j rotation: a + j*b = {a.re - b.im, a.im + b.re} */
+static inline ace_cfloat_t ace_caddj_f32(ace_cfloat_t a, ace_cfloat_t b) {
+    ace_cfloat_t out;
+    __asm__ volatile (
+        ".insn r 0x2b, 6, 0x01, %0, %1, %2"
+        : "=f"(out)
+        : "f"(a), "f"(b)
+    );
+    return out;
+}
+
+/* v2: Packed complex sub a - b */
+static inline ace_cfloat_t ace_csub_f32(ace_cfloat_t a, ace_cfloat_t b) {
+    ace_cfloat_t out;
+    __asm__ volatile (
+        ".insn r 0x2b, 7, 0x00, %0, %1, %2"
+        : "=f"(out)
+        : "f"(a), "f"(b)
+    );
+    return out;
+}
+
+/* v2: Packed complex sub with -j rotation: a - j*b = {a.re + b.im, a.im - b.re} */
+static inline ace_cfloat_t ace_csubj_f32(ace_cfloat_t a, ace_cfloat_t b) {
+    ace_cfloat_t out;
+    __asm__ volatile (
+        ".insn r 0x2b, 7, 0x01, %0, %1, %2"
+        : "=f"(out)
+        : "f"(a), "f"(b)
+    );
+    return out;
 }
 
 static inline uint32_t ace_read_extra_cycles(void) {
